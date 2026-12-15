@@ -1,5 +1,5 @@
 diff --git a/rust/host/stream/src/stream/audio.rs b/rust/host/stream/src/stream/audio.rs
-index 1da443a..2525f05 100644
+index 1da443a..39d736a 100644
 --- a/rust/host/stream/src/stream/audio.rs
 +++ b/rust/host/stream/src/stream/audio.rs
 @@ -752,6 +752,17 @@ impl Media {
@@ -13,7 +13,7 @@ index 1da443a..2525f05 100644
 +                    .unwrap_or_else(std::sync::PoisonError::into_inner)
 +                    .clients
 +                    .iter()
-+                    .find(|client| client.uuid == s.client.uuid)
++                    .find(|client| client.uuid == s.launch.client.uuid)
 +                    .is_some_and(|client| {
 +                        client.extra.get("audio_muted") == Some(&serde_json::Value::Bool(true))
 +                    });
