@@ -1,0 +1,74 @@
+name: Engine
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+  push:
+    paths: ['engine/*.patch', '.github/workflows/engine.yml']
+env:
+  TAG: v7.9.3
+  COMMIT: 21882556ddfbb99bb99d2cd205c548d3d307a5ed
+  PYROWAVE: a32b05e03d70826b19d4d11ff74fe166ed74371b
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: RamazanKara/Rubylight
+          ref: ${{ env.COMMIT }}
+          path: engine
+      - run: |
+          git -C engine submodule update --init --depth 1 third-party/moonlight-common-c third-party/nanors
+          if ($LASTEXITCODE) { exit 1 }
+          git -C engine apply --check ../app/engine/live-mute.patch
+          if ($LASTEXITCODE) { exit 1 }
+          git -C engine apply ../app/engine/live-mute.patch
+          # Only PyroWave's header is needed: the library itself ships with the official package.
+          git init -q pyrowave
+          git -C pyrowave fetch -q --depth 1 https://github.com/Themaister/pyrowave.git $env:PYROWAVE
+          if ($LASTEXITCODE) { exit 1 }
+          git -C pyrowave checkout -q FETCH_HEAD
+          New-Item -ItemType Directory -Force pyro-sdk/include/pyrowave | Out-Null
+          Copy-Item pyrowave/pyrowave.h pyro-sdk/include/pyrowave/
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-clang
+            mingw-w64-ucrt-x86_64-lld
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-vulkan-headers
+            mingw-w64-ucrt-x86_64-opus
+            mingw-w64-ucrt-x86_64-nasm
+            make
+      - name: Build
+        working-directory: engine
+        run: |
+          $ucrt = "${{ steps.msys.outputs.msys2-location }}\ucrt64"
+          $env:PATH = "$ucrt\bin;$env:USERPROFILE\.cargo\bin;$env:PATH"
+          $env:LIBCLANG_PATH = "$ucrt\bin"
+          $env:BUTTERPOLLO_VULKAN_INCLUDE = "$ucrt\include"
+          $env:BUTTERPOLLO_PYROWAVE_ROOT = "$env:GITHUB_WORKSPACE\pyro-sdk"
+          $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS = '-Clink-arg=-fuse-ld=lld'
+          $env:CARGO_TARGET_DIR = "$env:GITHUB_WORKSPACE\target"
+          rustup toolchain install 1.98.1-x86_64-pc-windows-gnu --profile minimal
+          cargo +1.98.1-x86_64-pc-windows-gnu build -p butterpollo --bin butterpollo --release --locked
+          if ($LASTEXITCODE) { exit 1 }
+          Get-FileHash "$env:CARGO_TARGET_DIR\release\butterpollo.exe" | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine
+          path: target/release/butterpollo.exe
+          if-no-files-found: error
