@@ -87,7 +87,7 @@ impl Places {
             )
         } else {
             let icon = (cell.h * 0.36).min(cell.w * 0.2);
-            let (x, middle) = (cell.x + cell.h * 0.08, cell.h / 2.0);
+            let (x, middle) = (cell.x + cell.h * 0.18, cell.h / 2.0);
             let (start, end) = (x + icon * 1.45, cell.right() - icon * 1.35);
             (
                 Rect::new(x, middle - icon / 2.0, icon, icon),
