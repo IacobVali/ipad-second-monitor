@@ -57,14 +57,15 @@ pub const WHITE: D2D1_COLOR_F = color(0xEEF1F7);
 pub const GREY: D2D1_COLOR_F = color(0xA3ABBC);
 pub const DIM: D2D1_COLOR_F = color(0x3A4152);
 pub const BLUE: D2D1_COLOR_F = color(0x569CFF);
+const RED: D2D1_COLOR_F = color(0xFF4D4D);
 
 pub struct Painter {
     d2d: ID2D1Factory,
     write: IDWriteFactory,
     wic: IWICImagingFactory,
     canvas: Option<(IWICBitmap, ID2D1RenderTarget, u32, u32)>,
-    /// Program icons, read once.
-    icons: HashMap<String, Option<IWICBitmapSource>>,
+    /// Program icons, read once: grey for muted, then the real one.
+    icons: HashMap<String, Option<(IWICBitmapSource, IWICBitmapSource)>>,
     /// The cover and the track it belongs to.
     cover: Option<(String, Option<IWICBitmapSource>)>,
 }
@@ -253,28 +254,58 @@ impl Painter {
         self.shape(&[(x - u * 0.7, y - u * 1.9), (x + u * 2.0, y - u * 2.4), (x + u * 2.0, y - u * 1.5), (x - u * 0.7, y - u)], GREY)
     }
 
-    pub fn icon(&mut self, program: &str, rect: Rect) -> Result<()> {
+    pub fn icon(&mut self, program: &str, rect: Rect, grey: bool) -> Result<()> {
         if !self.icons.contains_key(program) {
-            let icon = self.read_icon(program, rect.w).ok();
-            self.icons.insert(program.to_owned(), icon);
+            // Without its own: Windows' icon for programs.
+            let icon = self.read_icon(program, 0, rect.w).or_else(|_| self.read_icon("shell32.dll", 2, rect.w));
+            let pair = icon.and_then(|icon| Ok((self.grey(&icon)?, icon))).ok();
+            self.icons.insert(program.to_owned(), pair);
         }
-        if let Some(Some(icon)) = self.icons.get(program) {
-            return self.picture(icon, rect);
+        match self.icons.get(program) {
+            Some(Some((faded, icon))) => self.picture(if grey { faded } else { icon }, rect),
+            _ => self.fill(rect, rect.w * 0.2, DIM),
         }
-        // No icon: the program's first letter.
-        self.fill(rect, rect.w * 0.2, DIM)?;
-        let name = std::path::Path::new(program).file_stem().unwrap_or_default().to_string_lossy();
-        let letter: String = name.chars().take(1).flat_map(char::to_uppercase).collect();
-        self.text(&letter, rect, rect.h * 0.6, WHITE, true)
     }
 
-    fn read_icon(&self, program: &str, side: f32) -> Result<IWICBitmapSource> {
+    fn read_icon(&self, file: &str, index: i32, side: f32) -> Result<IWICBitmapSource> {
         unsafe {
             let mut icon = HICON::default();
-            SHDefExtractIconW(&HSTRING::from(program), 0, 0, Some(&mut icon), None, 256).ok()?;
+            SHDefExtractIconW(&HSTRING::from(file), index, 0, Some(&mut icon), None, 256).ok()?;
             let picture = self.wic.CreateBitmapFromHICON(icon).and_then(|p| self.fit(&p.cast()?, side));
             let _ = DestroyIcon(icon);
             picture
         }
+    }
+
+    /// The same picture without colour and half as bright.
+    fn grey(&self, source: &IWICBitmapSource) -> Result<IWICBitmapSource> {
+        unsafe {
+            let (mut w, mut h) = (0, 0);
+            source.GetSize(&mut w, &mut h)?;
+            let mut pixels = vec![0u8; (w * h * 4) as usize];
+            source.CopyPixels(std::ptr::null(), w * 4, &mut pixels)?;
+            for p in pixels.chunks_exact_mut(4) {
+                let light = ((p[0] as u32 * 3 + p[1] as u32 * 6 + p[2] as u32) / 20) as u8;
+                (p[0], p[1], p[2], p[3]) = (light, light, light, p[3] / 2 + p[3] % 2);
+            }
+            self.wic.CreateBitmapFromMemory(w, h, &GUID_WICPixelFormat32bppPRGBA, w * 4, &pixels)?.cast()
+        }
+    }
+
+    pub fn speaker(&self, rect: Rect, color: D2D1_COLOR_F) -> Result<()> {
+        let (x, y, u) = (rect.x, rect.y + rect.h / 2.0, rect.w / 10.0);
+        self.fill(Rect::new(x + u * 0.8, y - u * 1.7, u * 2.4, u * 3.4), u * 0.4, color)?;
+        self.shape(&[(x + u * 2.2, y - u * 1.7), (x + u * 5.2, y - u * 4.0), (x + u * 5.2, y + u * 4.0), (x + u * 2.2, y + u * 1.7)], color)?;
+        self.fill(Rect::new(x + u * 6.3, y - u * 1.5, u * 0.9, u * 3.0), u * 0.45, color)?;
+        self.fill(Rect::new(x + u * 8.2, y - u * 2.9, u * 0.9, u * 5.8), u * 0.45, color)
+    }
+
+    /// The red line of something muted, with a dark edge so it shows on any icon.
+    pub fn strike(&self, rect: Rect) -> Result<()> {
+        for (half, color) in [(rect.w * 0.09, BACK), (rect.w * 0.05, RED)] {
+            let (l, t, r, b) = (rect.x, rect.y, rect.right(), rect.bottom());
+            self.shape(&[(l - half, t + half), (l + half, t - half), (r + half, b - half), (r - half, b + half)], color)?;
+        }
+        Ok(())
     }
 }

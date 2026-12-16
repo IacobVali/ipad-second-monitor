@@ -8,6 +8,7 @@ Second Screen runs [Rubylight](https://github.com/RamazanKara/Rubylight) 7.9.3 (
 - The app draws the music and volume controls into the stream and gets the taps on them; the Windows monitor is
   smaller by the same amount. All of this is in `rust/host/stream/src/strip.rs`.
 - The app can change a running stream's bitrate.
+- The PC's volume and mute also apply to the sound sent to a device; VB-CABLE itself ignores them.
 - The engine no longer keeps its own memory of where each device's monitor goes, because it could put one on top of the
   main screen. Windows remembers the positions.
 

@@ -317,10 +317,38 @@ index 87c60b7..c4e49cf 100644
                      crate::extensions::stream_offered(&h, &config, dolby, &launch)
                          .check_announce(&negotiated)?;
 diff --git a/rust/host/stream/src/stream/audio.rs b/rust/host/stream/src/stream/audio.rs
-index 1da443a..39d736a 100644
+index 1da443a..420651e 100644
 --- a/rust/host/stream/src/stream/audio.rs
 +++ b/rust/host/stream/src/stream/audio.rs
-@@ -752,6 +752,17 @@ impl Media {
+@@ -38,6 +38,18 @@ pub(crate) fn open_audio_encoder(
+ type Route = butterpollo_win_io::audio_route::Route;
+ use butterpollo_win_io::audio_route::notify;
+ 
++/// Second Screen: fades `samples` from one volume to another, so a change doesn't click.
++fn fade(samples: &mut [f32], channels: usize, from: f32, to: f32) {
++    if (from, to) == (1., 1.) {
++        return;
++    }
++    let frames = (samples.len() / channels.max(1)).max(1) as f32;
++    for (i, frame) in samples.chunks_mut(channels.max(1)).enumerate() {
++        let gain = from + (to - from) * ((i + 1) as f32 / frames);
++        frame.iter_mut().for_each(|sample| *sample *= gain);
++    }
++}
++
+ /// Whether `launch` may publish its audio route as the running app's shared `h.app_audio`.
+ fn retains_app_audio(launch: &Launch) -> bool {
+     launch.role == Role::Stream && launch.guest().is_none()
+@@ -352,6 +364,8 @@ impl Media {
+         let mut sink = String::new();
+         let mut audio_check = Instant::now();
+         let mut capture_opened = Instant::now();
++        // The volume the last packet ended at.
++        let mut volume = None;
+         let mut audio_error: Option<String> = None;
+         let directory = audio_encoder::ffmpeg_directory()?;
+         let packet_ms = codec.packet_ms(s.config.audio_channels, s.config.audio_packet_ms)?;
+@@ -752,6 +766,23 @@ impl Media {
                  }
                  // Counted before the mutable pass below borrows the samples.
                  let packet_count = packets.samples.len();
@@ -335,19 +363,41 @@ index 1da443a..39d736a 100644
 +                    .is_some_and(|client| {
 +                        client.extra.get("audio_muted") == Some(&serde_json::Value::Bool(true))
 +                    });
++                // The PC's volume too, which the virtual cable leaves to whoever listens.
++                let target = match &capture {
++                    _ if device_muted => 0.,
++                    Some(capturing) => capturing.gain(),
++                    None => 1.,
++                };
                  for (index, (samples, &at)) in packets
                      .samples
                      .iter_mut()
-@@ -780,6 +791,9 @@ impl Media {
+@@ -780,6 +811,8 @@ impl Media {
                                  .push_mirror(&s.launch.id, samples, client_channels);
                          }
                      }
-+                    if device_muted {
-+                        samples.fill(0.0);
-+                    }
++                    let from = volume.replace(target).unwrap_or(target);
++                    fade(samples, client_channels, from, target);
                      let dropped = encoder.send(output.as_mut(), samples, now, at, &s.dvr)?;
                      for _ in 0..dropped.refused {
                          loss.unsent();
+@@ -858,6 +891,16 @@ mod tests {
+     use std::collections::VecDeque;
+     use std::time::{Duration, Instant};
+ 
++    #[test]
++    fn a_volume_change_fades_within_one_packet() {
++        let mut samples = [1f32; 8];
++        super::fade(&mut samples, 2, 1., 0.);
++        assert_eq!(samples, [0.75, 0.75, 0.5, 0.5, 0.25, 0.25, 0., 0.]);
++        let mut samples = [1f32; 4];
++        super::fade(&mut samples, 2, 0.5, 0.5);
++        assert_eq!(samples, [0.5; 4]);
++    }
++
+     #[test]
+     fn chunked_passthrough_taps_audio_haptics_at_5ms_without_truncation() {
+         struct FakeCapture {
 diff --git a/rust/host/stream/src/stream/control/event_loop.rs b/rust/host/stream/src/stream/control/event_loop.rs
 index ca94c60..20ee8b6 100644
 --- a/rust/host/stream/src/stream/control/event_loop.rs
@@ -1435,6 +1485,57 @@ index c2a0567..31a2a1a 100644
              "couch menu overlay: origin {:?} or size {:?} not aligned to {ALIGN}",
              self.origin,
              self.size
+diff --git a/rust/windows/io/src/audio.rs b/rust/windows/io/src/audio.rs
+index 1590cc4..17120fe 100644
+--- a/rust/windows/io/src/audio.rs
++++ b/rust/windows/io/src/audio.rs
+@@ -101,6 +101,8 @@ pub struct Loopback {
+     process: Option<crate::process::AudioProcess>,
+     /// The endpoint's own channel count and speaker mask.
+     source: (usize, u32),
++    /// The endpoint's own volume; None for game-only capture.
++    volume: Option<Endpoints::IAudioEndpointVolume>,
+     /// Keeps an endpoint capture delivering through silence; None for game-only capture.
+     _keepalive: Option<keepalive::KeepAlive>,
+     /// Every packet `GetBuffer` returned since `drain_trace`, when `audio_cadence_trace` is on.
+@@ -242,6 +244,7 @@ impl Loopback {
+                 );
+             }
+             Ok(Self {
++                volume: device.Activate(CLSCTX_ALL, None).ok(),
+                 client,
+                 capture,
+                 ready,
+@@ -268,6 +271,21 @@ impl Loopback {
+             })
+         }
+     }
++    /// The endpoint's volume and mute as a factor: capture gets the sound from before them.
++    pub fn gain(&self) -> f32 {
++        let Some(volume) = &self.volume else {
++            return 1.;
++        };
++        // SAFETY: `volume` is a live interface used on the thread that activated it.
++        unsafe {
++            match (volume.GetMute(), volume.GetMasterVolumeLevel()) {
++                (Ok(muted), _) if muted.as_bool() => 0.,
++                (_, Ok(db)) if db > -95. => 10f32.powf(db.min(0.) / 20.),
++                (_, Ok(_)) => 0.,
++                _ => 1.,
++            }
++        }
++    }
+     pub fn process_identity(&self) -> Option<butterpollo_session::audio_scope::Identity> {
+         self.process.as_ref().map(|p| p.identity)
+     }
+@@ -331,6 +349,7 @@ impl Loopback {
+             client.Start()?;
+             let started = std::time::Instant::now();
+             Ok(Self {
++                volume: None,
+                 client,
+                 capture,
+                 ready: Some(ready),
 diff --git a/rust/windows/io/src/input.rs b/rust/windows/io/src/input.rs
 index 28d71e0..a6d5bc1 100644
 --- a/rust/windows/io/src/input.rs

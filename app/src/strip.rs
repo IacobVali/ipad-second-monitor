@@ -110,7 +110,7 @@ impl Places {
         let (_, line, _) = self.parts(self.cells[i]);
         // Easy to hit: the whole height beside the icon.
         let near = if self.upright { y < line.bottom() + line.w } else { x > line.x - line.h * 3.0 };
-        if near { Hit::Slider(i) } else { Hit::Nothing }
+        if near { Hit::Slider(i) } else { Hit::Icon(i) }
     }
 
     /// The volume at this spot of a slider, 0 to 1.
@@ -125,12 +125,15 @@ impl Places {
 enum Hit {
     Button(Button),
     Slider(usize),
+    Icon(usize),
     Nothing,
 }
 
 enum Press {
-    /// An upright slider or a program's icon: the first movement tells a swipe from a change.
+    /// An upright slider or an empty place: the first movement tells a swipe from a change.
     Maybe(Option<String>),
+    /// Lifting here without moving mutes or unmutes.
+    Icon(String),
     Slider(String),
     Swipe(f32),
 }
@@ -181,7 +184,10 @@ impl Strips {
             self.look();
         }
         for tap in &taps {
-            self.tap(tap, engine);
+            match self.views.get_mut(&tap.id) {
+                Some(view) if tap.kind == "outside" => view.leave(engine),
+                _ => self.tap(tap),
+            }
         }
         let painter = match &mut self.painter {
             Some(painter) => painter,
@@ -221,11 +227,10 @@ impl Strips {
         self.read = Some(Instant::now());
     }
 
-    fn tap(&mut self, tap: &Tap, engine: &Engine) {
+    fn tap(&mut self, tap: &Tap) {
         let Some(view) = self.views.get_mut(&tap.id) else { return };
         let was_away = view.sent.is_empty();
         match tap.kind.as_str() {
-            "outside" => return view.leave(engine),
             "show" => {
                 view.touched = Instant::now();
                 return;
@@ -238,21 +243,20 @@ impl Strips {
         let set = |volumes: &mut [Volume], key: &str| {
             if let Some(i) = volumes.iter().position(|v| v.key == key) {
                 let level = places.level(i, x, y);
-                if percent(level) != percent(volumes[i].level) {
+                if volumes[i].muted || percent(level) != percent(volumes[i].level) {
                     let _ = volumes[i].set(level);
                 }
             }
         };
         match tap.kind.as_str() {
+            // Moonlight sends a right click after a long press: not a second tap.
+            "down" if tap.finger == 3 => {}
             "down" => {
                 let press = match places.hit(x, y) {
                     Hit::Button(button) => {
-                        // Moonlight sends a right click after a long press: not a second tap.
-                        if tap.finger != 3 {
-                            let _ = media::press(button);
-                            if button == Button::Play {
-                                self.track.playing = !self.track.playing;
-                            }
+                        let _ = media::press(button);
+                        if button == Button::Play {
+                            self.track.playing = !self.track.playing;
                         }
                         return;
                     }
@@ -262,19 +266,20 @@ impl Strips {
                         set(&mut self.volumes, &key);
                         Press::Slider(key)
                     }
+                    Hit::Icon(i) => Press::Icon(self.volumes[i].key.clone()),
                     Hit::Nothing => Press::Maybe(None),
                 };
                 view.press = Some((press, tap.x, tap.y));
             }
             "move" => {
                 let Some((press, from_x, from_y)) = &mut view.press else { return };
-                if let Press::Maybe(slider) = press {
+                if let Press::Maybe(_) | Press::Icon(_) = press {
                     let (dx, dy) = ((tap.x - *from_x).abs(), (tap.y - *from_y).abs());
                     if dx.max(dy) < SWIPE {
                         return;
                     }
-                    *press = match slider.take() {
-                        Some(key) if dy >= dx => Press::Slider(key),
+                    *press = match press {
+                        Press::Maybe(Some(key)) if dy >= dx => Press::Slider(key.clone()),
                         _ => Press::Swipe(view.scroll),
                     };
                 }
@@ -283,14 +288,18 @@ impl Strips {
                     Press::Swipe(from) => {
                         view.scroll = (*from - (tap.x - *from_x) as f32).clamp(0.0, places.overflow);
                     }
-                    Press::Maybe(_) => {}
+                    Press::Maybe(_) | Press::Icon(_) => {}
                 }
             }
-            "up" => {
-                if let Some((Press::Maybe(Some(key)), ..)) = view.press.take() {
-                    set(&mut self.volumes, &key);
+            "up" => match view.press.take() {
+                Some((Press::Maybe(Some(key)), ..)) => set(&mut self.volumes, &key),
+                Some((Press::Icon(key), ..)) => {
+                    if let Some(volume) = self.volumes.iter_mut().find(|v| v.key == key) {
+                        let _ = volume.mute(!volume.muted);
+                    }
                 }
-            }
+                _ => {}
+            },
             "scroll" => view.scroll = (view.scroll + x).clamp(0.0, places.overflow),
             _ => {}
         }
@@ -338,9 +347,12 @@ impl View {
             }
             let (icon, line, number) = places.parts(cell);
             if pc {
-                p.text(PC, Rect::new(icon.x - icon.w * 0.2, icon.y, icon.w * 1.4, icon.h), icon.h * 0.62, WHITE, true)?;
+                p.speaker(icon, if volume.muted { GREY } else { WHITE })?;
             } else {
-                p.icon(&volume.key, icon)?;
+                p.icon(&volume.key, icon, volume.muted)?;
+            }
+            if volume.muted {
+                p.strike(icon)?;
             }
             let round = line.w.min(line.h) / 2.0;
             p.fill(line, round, DIM)?;
@@ -351,7 +363,7 @@ impl View {
                 let x = line.w * volume.level;
                 (Rect { w: x, ..line }, (line.x + x, line.y + line.h / 2.0))
             };
-            p.fill(full, round, BLUE)?;
+            p.fill(full, round, if volume.muted { GREY } else { BLUE })?;
             p.dot(knob.0, knob.1, round * 2.6, WHITE)?;
             p.text(&percent(volume.level).to_string(), number, number.h * 0.6, GREY, true)?;
             if !pc {
@@ -396,7 +408,7 @@ mod tests {
                 assert_eq!(percent(places.level(i, x, y)), 50);
                 assert_eq!(percent(places.level(i, line.right(), line.y)), 100);
                 assert_eq!(percent(places.level(i, line.x, line.bottom())), 0);
-                assert_eq!(places.hit(icon.x + icon.w / 2.0, icon.y + icon.h - 1.0), Hit::Nothing);
+                assert_eq!(places.hit(icon.x + icon.w / 2.0, icon.y + icon.h - 1.0), Hit::Icon(i));
             }
             assert_eq!(places.overflow, 0.0);
         }
@@ -413,6 +425,30 @@ mod tests {
     }
 
     #[test]
+    fn an_icon_mutes_on_a_tap_and_its_slider_brings_the_sound_back() {
+        let mut strips = Strips { volumes: media::examples(), ..Default::default() };
+        let screen = Screen { id: "s".into(), width: 2360, height: 200, all: false, hide: false };
+        let view = View { screen, scroll: 0.0, press: None, sent: vec![0], touched: Instant::now(), shows: None };
+        let places = view.places(strips.volumes.len());
+        strips.views.insert("s".into(), view);
+        let (icon, line, _) = places.parts(places.cells[0]);
+        let (x, y) = ((icon.x + icon.w / 2.0) as i32, (icon.y + icon.h / 2.0) as i32);
+        let mut go = |kind: &str, finger, x, y| {
+            strips.tap(&Tap { id: "s".into(), kind: kind.into(), finger, x, y });
+            (strips.volumes[0].muted, percent(strips.volumes[0].level))
+        };
+        go("down", 1, x, y);
+        assert_eq!(go("up", 1, x, y), (true, 70));
+        // The right click after a long press is not a second tap, and a swipe over an icon is none at all.
+        go("down", 3, x, y);
+        assert_eq!(go("up", 3, x, y), (true, 70));
+        go("down", 1, x, y);
+        go("move", 1, x + 200, y);
+        assert_eq!(go("up", 1, x + 200, y), (true, 70));
+        assert_eq!(go("down", 1, (line.x + line.w / 2.0) as i32, y), (false, 50));
+    }
+
+    #[test]
     fn only_changed_rows_are_sent() {
         let before = [0u8; 40];
         let mut now = before;
@@ -426,7 +462,7 @@ mod tests {
     #[test]
     #[ignore]
     fn pictures_to_look_at() {
-        let (track, volumes) = (media::track().unwrap_or_default(), media::volumes().unwrap());
+        let (track, volumes) = (media::track().unwrap_or_default(), media::examples());
         let mut painter = Painter::new().unwrap();
         for (name, width, height, all) in
             [("strip", 2360, 200, false), ("pad", 2360, 1640, true), ("phone", 2556, 1178, true), ("upright", 1640, 2360, true)]

@@ -37,12 +37,13 @@ pub struct Volume {
     /// The program's path, or [`PC`].
     pub key: String,
     pub level: f32,
+    pub muted: bool,
     sessions: Vec<ISimpleAudioVolume>,
 }
 
 impl PartialEq for Volume {
     fn eq(&self, other: &Self) -> bool {
-        (&self.key, percent(self.level)) == (&other.key, percent(other.level))
+        (&self.key, percent(self.level), self.muted) == (&other.key, percent(other.level), other.muted)
     }
 }
 
@@ -51,8 +52,9 @@ pub fn percent(level: f32) -> u32 {
 }
 
 impl Volume {
+    /// Also brings back the sound of a muted program.
     pub fn set(&mut self, level: f32) -> Result<()> {
-        self.level = level;
+        (self.level, self.muted) = (level, false);
         unsafe {
             if self.key == PC {
                 let pc = endpoint()?;
@@ -62,6 +64,20 @@ impl Volume {
             for session in &self.sessions {
                 session.SetMasterVolume(level, std::ptr::null())?;
                 session.SetMute(false, std::ptr::null())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// For the PC, only the output that has the sound now.
+    pub fn mute(&mut self, muted: bool) -> Result<()> {
+        self.muted = muted;
+        unsafe {
+            if self.key == PC {
+                return endpoint()?.SetMute(muted, std::ptr::null());
+            }
+            for session in &self.sessions {
+                session.SetMute(muted, std::ptr::null())?;
             }
         }
         Ok(())
@@ -123,24 +139,25 @@ pub fn volumes() -> Result<Vec<Volume>> {
                     continue;
                 }
                 let volume = session.cast::<ISimpleAudioVolume>()?;
-                let muted = volume.GetMute()?.as_bool();
-                let level = if muted { 0.0 } else { volume.GetMasterVolume()? };
+                let (level, muted) = (volume.GetMasterVolume()?, volume.GetMute()?.as_bool());
                 let entry = programs.entry((rank(&path), path.to_lowercase())).or_insert(Volume {
                     key: path,
                     level: 0.0,
+                    muted: true,
                     sessions: vec![],
                 });
                 entry.level = entry.level.max(level);
+                entry.muted &= muted;
                 entry.sessions.push(volume);
             }
         }
     }
     let mut all: Vec<_> = programs.into_values().collect();
-    let level = unsafe {
+    let (level, muted) = unsafe {
         let pc = endpoint()?;
-        if pc.GetMute()?.as_bool() { 0.0 } else { pc.GetMasterVolumeLevelScalar()? }
+        (pc.GetMasterVolumeLevelScalar()?, pc.GetMute()?.as_bool())
     };
-    all.push(Volume { key: PC.into(), level, sessions: vec![] });
+    all.push(Volume { key: PC.into(), level, muted, sessions: vec![] });
     Ok(all)
 }
 
@@ -187,6 +204,14 @@ pub fn press(button: Button) -> Result<()> {
     Ok(())
 }
 
+/// Sliders to test with: usual, muted, a program without an icon, and the PC muted. They change nothing real.
+#[cfg(test)]
+pub fn examples() -> Vec<Volume> {
+    [(r"C:\Windows\explorer.exe", false), (r"C:\Windows\System32\mspaint.exe", true), (r"C:\Windows\System32\where.exe", false), (PC, true)]
+        .map(|(key, muted)| Volume { key: key.into(), level: 0.7, muted, sessions: vec![] })
+        .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +227,20 @@ mod tests {
         paths.sort_by_key(|p| rank(p));
         assert_eq!(paths.map(rank), [0, 1, 2, 3]);
         assert!(paths[0].contains("Spotify") && paths[2].contains("Discord"));
+    }
+
+    /// Silent for a moment: the output that has the sound goes mute and back, at the same volume.
+    #[test]
+    #[ignore]
+    fn muting_keeps_the_volume() {
+        let pc = || volumes().unwrap().pop().unwrap();
+        let (mut before, level) = (pc(), percent(pc().level));
+        let was = before.muted;
+        before.mute(!was).unwrap();
+        let now = pc();
+        before.mute(was).unwrap();
+        assert_eq!((now.muted, percent(now.level)), (!was, level));
+        assert_eq!((pc().muted, percent(pc().level)), (was, level));
     }
 
     /// Reads only.
