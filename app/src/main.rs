@@ -1,0 +1,18 @@
+#![windows_subsystem = "windows"]
+mod audio;
+mod cursor;
+mod engine;
+mod install;
+mod system;
+mod tray;
+mod ui;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["--ui"] => ui::run(),
+        ["--install", password] => std::process::exit(install::run(password.as_ref())),
+        ["--tray"] => tray::run(false),
+        _ => tray::run(true),
+    }
+}

@@ -1,0 +1,163 @@
+//! The part that stays running: tray icon, engine, sound and cursor. The window is a separate
+//! process, so its memory is free while it is closed.
+use crate::{audio, cursor, engine::{self, Engine}, system, ui};
+use std::{
+    process::{Child, Command},
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    thread::sleep,
+    time::Duration,
+};
+use tray_icon::{
+    Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent,
+    menu::{Menu, MenuEvent, MenuItem},
+};
+use windows::{
+    Win32::{
+        Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM},
+        System::Threading::{CreateEventW, SetEvent, WaitForSingleObject},
+        UI::{
+            HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
+            WindowsAndMessaging::*,
+        },
+    },
+    core::{HSTRING, w},
+};
+
+/// The window's exit code for its Quit button.
+pub const QUIT: i32 = 10;
+static CONNECTED: AtomicBool = AtomicBool::new(false);
+
+/// Starts the engine, then keeps the sound where the user chose.
+fn worker() {
+    let mut configured = false;
+    loop {
+        if let Ok(engine) = Engine::new() {
+            if !configured {
+                engine::start();
+                configured = engine.configure().is_ok();
+            }
+            match engine.devices() {
+                Ok(devices) => {
+                    CONNECTED.store(devices.iter().any(|d| d.connected), Relaxed);
+                    let _ = engine.route_sound(&devices);
+                }
+                // Stopped or being replaced: start and set it up again.
+                Err(_) => {
+                    configured = false;
+                    CONNECTED.store(false, Relaxed);
+                    let _ = audio::use_cable(false);
+                }
+            }
+        }
+        sleep(Duration::from_secs(2));
+    }
+}
+
+fn shut_down() {
+    engine::stop();
+    let _ = audio::use_cable(false);
+}
+
+/// Signing out or shutting down must not leave the PC's sound in the cable.
+unsafe extern "system" fn session_window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if msg == WM_ENDSESSION && w.0 != 0 {
+        shut_down();
+    }
+    unsafe { DefWindowProcW(hwnd, msg, w, l) }
+}
+
+fn open(window: &mut Option<Child>) {
+    if window.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) {
+        if let Ok(hwnd) = unsafe { FindWindowW(None, &HSTRING::from(ui::TITLE)) } {
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+                let _ = SetForegroundWindow(hwnd);
+            }
+        }
+        return;
+    }
+    *window = std::env::current_exe().and_then(|exe| Command::new(exe).arg("--ui").spawn()).ok();
+}
+
+pub fn run(show: bool) {
+    let wake: HANDLE = unsafe {
+        let Ok(event) = CreateEventW(None, false, false, w!("Local\\SecondScreenOpen")) else { return };
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let _ = SetEvent(event);
+            return;
+        }
+        // Cursor positions must be real pixels on every monitor.
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        event
+    };
+    if system::starts_with_windows() {
+        let _ = system::start_with_windows(true);
+    }
+    unsafe {
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(session_window),
+            lpszClassName: w!("SecondScreenSession"),
+            ..Default::default()
+        };
+        RegisterClassW(&class);
+        let _ = CreateWindowExW(Default::default(), class.lpszClassName, None, WS_OVERLAPPED,
+            0, 0, 0, 0, None, None, None, None);
+    }
+    let (menu, show_item, quit_item) =
+        (Menu::new(), MenuItem::new("Open", true, None), MenuItem::new("Quit", true, None));
+    let _ = menu.append_items(&[&show_item, &quit_item]);
+    let (pixels, size) = ui::icon();
+    let _tray = TrayIconBuilder::new()
+        .with_tooltip(ui::TITLE)
+        .with_icon(Icon::from_rgba(pixels, size, size).unwrap())
+        .with_menu(Box::new(menu))
+        .with_menu_on_left_click(false)
+        .build();
+    std::thread::spawn(worker);
+
+    let (mut window, mut hook) = (None, None);
+    if show {
+        open(&mut window);
+    }
+    unsafe { SetTimer(None, 0, 100, None) };
+    let mut msg = MSG::default();
+    while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+        unsafe { DispatchMessageW(&msg) };
+        // The hook sees every mouse move, so it is only there while a device is.
+        match (CONNECTED.load(Relaxed), hook) {
+            (true, None) => hook = cursor::install().ok(),
+            (false, Some(h)) => {
+                let _ = unsafe { UnhookWindowsHookEx(h) };
+                hook = None;
+            }
+            _ => {}
+        }
+        cursor::tick();
+        let mut quit = false;
+        while let Ok(event) = MenuEvent::receiver().try_recv() {
+            quit |= event.id == quit_item.id();
+            if event.id == show_item.id() {
+                open(&mut window);
+            }
+        }
+        while let Ok(event) = TrayIconEvent::receiver().try_recv() {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                open(&mut window);
+            }
+        }
+        if unsafe { WaitForSingleObject(wake, 0) } == WAIT_OBJECT_0 {
+            open(&mut window);
+        }
+        if let Some(Ok(Some(status))) = window.as_mut().map(|c| c.try_wait()) {
+            quit |= status.code() == Some(QUIT);
+            window = None;
+        }
+        if quit {
+            break;
+        }
+    }
+    if let Some(mut window) = window {
+        let _ = window.kill();
+    }
+    shut_down();
+}
