@@ -5,7 +5,10 @@ sound on the device you pick. Free and open source.
 
 - **A monitor per device.** It appears when the device connects and disappears when it disconnects.
 - **Sound where you want it.** This PC, the tablet or the phone (and the headphones paired with it). Switch any time.
-- **Taps don't steal your cursor.** Tap pause or drag a volume slider on the tablet; the mouse jumps back to where it was.
+- **Music and volume controls.** Album cover, previous / play / next, and a volume slider for each program and the PC, on
+  their own or beside the monitor. Tap a slider's icon to mute it.
+- **Taps don't steal your cursor.** After a tap on the tablet, the mouse and the window you were using come back.
+- **Laptop hotspot** from the app, for places where the Wi-Fi blocks devices from each other.
 - **Nothing runs unless the app does.** Quit stops everything. Starting with Windows is optional and off by default.
 
 ## What you need
@@ -22,11 +25,23 @@ sound on the device you pick. Free and open source.
 3. Click **Install what's missing** and say yes to Windows. This installs the streaming engine and VB-CABLE.
 4. If it still says VB-CABLE is missing, restart Windows.
 
+**Updating from an older version:** click **Quit** in the old one, replace `SecondScreen.exe`, open it and click
+**Install what's missing**. Your devices stay paired.
+
 ## Add a device
 
 1. In Moonlight on the device, tap **+** and type the address the app shows. On the PC's hotspot that is `192.168.137.1:48589`.
 2. Moonlight shows a PIN. Type it in the app, then click **Allow**.
-3. In Moonlight, open **Remote Monitor**. (**Desktop** mirrors your main screen instead.)
+3. In Moonlight, open one of these:
+
+| Screen | What you get |
+|---|---|
+| **Second Display** | An extra Windows monitor |
+| **Controls** | Only the music and volume controls |
+| **Display + Controls** | A monitor with the controls below or above it |
+
+**Display + Controls settings** under the device sets the controls' size and place, and can hide them until you tap that
+edge. Changes apply the next time you open the screen.
 
 In Moonlight's settings, use:
 
@@ -41,11 +56,13 @@ In Moonlight's settings, use:
 
 ## If something is wrong
 
-- **Robotic or crackling sound:** the Wi-Fi is too busy. Lower the bitrate in Moonlight.
+- **Robotic or crackling sound:** the Wi-Fi is too busy. Connect the device and click **Test sound**: you say how it sounds,
+  and the app finds a bitrate that works and remembers it.
+- **The sound is too quiet:** drag the slider with the speaker icon up. It is the PC's own volume.
 - **No sound on the device:** pick it under **Sound plays on**.
 - **No sound on the PC:** pick **This PC**, or quit the app; the normal speaker comes back.
 - **The device can't find the PC:** type the address yourself, and check that both are on the same network. University and
-  hotel Wi-Fi often blocks devices from each other: use the PC's hotspot.
+  hotel Wi-Fi often blocks devices from each other: turn on **Laptop hotspot** and connect the device to it.
 - **Black bars:** choose the device's full-screen resolution in Moonlight, then reconnect.
 
 ## Remove it
@@ -57,8 +74,8 @@ Turn off **Start with Windows**, click **Quit**, and delete `SecondScreen.exe`. 
 
 The app manages [Rubylight](https://github.com/RamazanKara/Rubylight), a Moonlight host written in Rust that has its own
 signed virtual display driver. The app installs the official release, then replaces its main program with one
-[built here](.github/workflows/engine.yml) from the same source plus [one small change](engine/live-mute.patch) that can
-mute a device while it streams. Sound goes through [VB-CABLE](https://vb-audio.com/Cable/) (donationware), downloaded from
+[built here](.github/workflows/engine.yml) from the same source plus [one patch](engine/second-screen.patch) for the
+controls and the sound ([what it changes](engine/README.md)). Sound goes through [VB-CABLE](https://vb-audio.com/Cable/) (donationware), downloaded from
 VB-Audio. Every download is checked against a fixed checksum before it runs.
 
 Build the app with `cargo build --release` in [`app`](app).
