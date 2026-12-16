@@ -122,12 +122,12 @@ fn install(password: &Path) -> Result<()> {
             return Err(format!("The engine's setup failed ({done})"));
         }
     }
-    engine::stop();
     if !fs::read(host()).is_ok_and(|data| matches(&data, HOST.sha256)) {
         let data = download(&HOST)?;
-        // The service needs a moment to let go of the file.
+        // The app's background process starts a stopped engine again, so stop it at every try.
         let mut result = Ok(());
-        for _ in 0..20 {
+        for _ in 0..40 {
+            engine::stop();
             result = fs::write(host(), &data);
             if result.is_ok() {
                 break;
@@ -136,6 +136,7 @@ fn install(password: &Path) -> Result<()> {
         }
         result.map_err(text)?;
     }
+    engine::stop();
     // Only this app starts it, and starting it needs no administrator.
     hidden("sc.exe", &["config", SERVICE, "start=", "demand"]);
     allow_user_to_start()?;
