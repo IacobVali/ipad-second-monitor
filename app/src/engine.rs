@@ -10,6 +10,21 @@ pub const PORT: u16 = 48589;
 /// Where the sound goes when it stays on this PC.
 pub const LAPTOP: &str = "";
 
+/// How "Display + Controls" looks on a device, from the next time it opens.
+#[derive(Clone, PartialEq)]
+pub struct Strip {
+    /// Of the screen's height.
+    pub percent: u32,
+    pub top: bool,
+    pub hide: bool,
+}
+
+impl Default for Strip {
+    fn default() -> Self {
+        Self { percent: 12, top: false, hide: false }
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Device {
     pub id: String,
@@ -21,7 +36,37 @@ pub struct Device {
     pub sent: u64,
     /// The bitrate set in Moonlight, or this app's lower limit, in Mbps.
     pub limit: u32,
+    /// The limit the sound test saved for this device, in Mbps.
+    pub saved: Option<u32>,
+    /// Wi-Fi delay there and back, in milliseconds.
+    pub delay: Option<f64>,
+    /// The Windows monitor's size.
+    pub monitor: (u32, u32),
+    pub strip: Strip,
     muted: bool,
+}
+
+/// A running screen with controls on it.
+#[derive(Clone)]
+pub struct Screen {
+    pub id: String,
+    /// The size of the controls' picture.
+    pub width: u32,
+    pub height: u32,
+    /// Controls only, without a Windows monitor.
+    pub all: bool,
+    /// Hides like the Windows taskbar.
+    pub hide: bool,
+}
+
+/// What a finger does on the controls.
+pub struct Tap {
+    pub id: String,
+    pub kind: String,
+    /// The finger, or the mouse button Moonlight made of it.
+    pub finger: u64,
+    pub x: i32,
+    pub y: i32,
 }
 
 #[derive(Clone)]
@@ -170,6 +215,47 @@ impl Engine {
         self.send("POST", "clients/disconnect", json!({"uuid": id}))
     }
 
+    fn strip(&self, action: &str, query: &[(&str, &str)], body: &[u8]) -> Result<Value> {
+        self.agent
+            .post(Self::url(&format!("strip/{action}")))
+            .query_pairs(query.iter().copied())
+            .header("Authorization", &self.login)
+            .send(body)
+            .and_then(|mut r| r.body_mut().read_json())
+            .map_err(|e| e.to_string())
+    }
+
+    /// The screens with controls, and the taps on them: waits up to a second for one.
+    pub fn strip_wait(&self) -> Result<(Vec<Screen>, Vec<Tap>)> {
+        Ok(parse_strips(&self.strip("wait", &[], &[])?))
+    }
+
+    /// Sends rows of the controls' picture; the first time all of them.
+    pub fn strip_draw(&self, id: &str, row: usize, rgba: &[u8]) -> Result<()> {
+        self.strip("draw", &[("id", id), ("y", &row.to_string())], rgba).map(drop)
+    }
+
+    pub fn strip_hide(&self, id: &str) -> Result<()> {
+        self.strip("hide", &[("id", id)], &[]).map(drop)
+    }
+
+    /// Changes a running stream's bitrate at once, until it ends.
+    pub fn set_bitrate(&self, id: &str, mbps: u32) -> Result<()> {
+        self.strip("bitrate", &[("uuid", id), ("kbps", &picture_bitrate(mbps).to_string())], &[]).map(drop)
+    }
+
+    /// Remembers a device's highest bitrate, or lets Moonlight decide again.
+    pub fn save_bitrate(&self, id: &str, mbps: Option<u32>) -> Result<()> {
+        let limits = mbps.map(|m| json!({"max_bitrate": picture_bitrate(m)}));
+        self.send("POST", "clients/update", json!({"uuid": id, "config_overrides": limits}))
+    }
+
+    pub fn save_strip(&self, id: &str, strip: &Strip) -> Result<()> {
+        self.send("POST", "clients/update", json!({
+            "uuid": id, "strip_percent": strip.percent, "strip_top": strip.top, "strip_hide": strip.hide,
+        }))
+    }
+
     pub fn forget(&self, id: &str) -> Result<()> {
         self.send("POST", "clients/unpair", json!({"uuid": id}))
     }
@@ -196,6 +282,39 @@ fn whole_bitrate(picture_kbps: u64) -> u32 {
     (if low < 14.4 { low } else { whole(512) }).round() as u32
 }
 
+/// The picture's share of a bitrate: [`whole_bitrate`] the other way.
+fn picture_bitrate(mbps: u32) -> u32 {
+    mbps * 800 - 500 - if mbps >= 15 { 512 } else { 96 }
+}
+
+fn parse_strips(answer: &Value) -> (Vec<Screen>, Vec<Tap>) {
+    let list = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let size = |v: &Value| v.as_u64().unwrap_or(0) as u32;
+    let screens = list("screens")
+        .iter()
+        .map(|s| Screen {
+            id: text(&s["id"]),
+            width: size(&s["width"]),
+            height: size(&s["height"]),
+            all: s["all"] == true,
+            hide: s["hide"] == true,
+        })
+        .filter(|s| s.width > 0 && s.height > 0)
+        .collect();
+    let taps = list("taps")
+        .iter()
+        .map(|t| Tap {
+            id: text(&t["id"]),
+            kind: text(&t["kind"]),
+            finger: t["finger"].as_u64().unwrap_or(0),
+            x: t["x"].as_i64().unwrap_or(0) as i32,
+            y: t["y"].as_i64().unwrap_or(0) as i32,
+        })
+        .collect();
+    (screens, taps)
+}
+
 fn parse_devices(clients: &Value, sessions: &Value) -> Vec<Device> {
     let sessions = sessions["sessions"].as_array().map_or(&[][..], |s| s);
     let clients = clients["clients"].as_array().map_or(&[][..], |c| c);
@@ -212,6 +331,17 @@ fn parse_devices(clients: &Value, sessions: &Value) -> Vec<Device> {
                 }),
                 sent: session.and_then(|s| s["bytes_sent"].as_u64()).unwrap_or(0),
                 limit: session.and_then(|s| s["encoder_bitrate_kbps"].as_u64()).map_or(0, whole_bitrate),
+                saved: c["config_overrides"]["max_bitrate"].as_u64().map(whole_bitrate),
+                delay: session.and_then(|s| s["link_rate"]["rtt_ms"].as_f64()),
+                monitor: session.map_or((0, 0), |s| {
+                    let size = |key: &str| s[key].as_u64().unwrap_or(0) as u32;
+                    (size("display_width"), size("display_height"))
+                }),
+                strip: Strip {
+                    percent: c["strip_percent"].as_u64().map_or(Strip::default().percent, |p| p as u32),
+                    top: c["strip_top"] == true,
+                    hide: c["strip_hide"] == true,
+                },
                 muted: c["audio_muted"] == true,
             }
         })
@@ -235,6 +365,9 @@ mod tests {
         assert_eq!(devices[0].stream, "2360 × 1640 at 60 Hz");
         assert_eq!((devices[0].limit, devices[0].sent), (10, 5));
         assert_eq!([9004, 10988].map(whole_bitrate), [12, 15]);
+        for mbps in [5, 8, 10, 12, 15] {
+            assert_eq!(whole_bitrate(picture_bitrate(mbps).into()), mbps);
+        }
         assert!(devices[0].connected && devices[0].muted);
         assert!(!devices[1].connected && !devices[1].muted && devices[1].stream.is_empty());
     }

@@ -41,7 +41,7 @@ unsafe trait IPolicyConfig: IUnknown {
 }
 const POLICY_CONFIG: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
 
-fn enumerator() -> Result<IMMDeviceEnumerator> {
+pub fn enumerator() -> Result<IMMDeviceEnumerator> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)

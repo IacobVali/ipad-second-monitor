@@ -28,9 +28,9 @@ jobs:
       - run: |
           git -C engine submodule update --init --depth 1 third-party/moonlight-common-c third-party/nanors
           if ($LASTEXITCODE) { exit 1 }
-          git -C engine apply --check ../app/engine/live-mute.patch
+          git -C engine apply --check ../app/engine/second-screen.patch
           if ($LASTEXITCODE) { exit 1 }
-          git -C engine apply ../app/engine/live-mute.patch
+          git -C engine apply ../app/engine/second-screen.patch
           # Only PyroWave's header is needed: the library itself ships with the official package.
           git init -q pyrowave
           git -C pyrowave fetch -q --depth 1 https://github.com/Themaister/pyrowave.git $env:PYROWAVE
@@ -53,6 +53,14 @@ jobs:
             mingw-w64-ucrt-x86_64-opus
             mingw-w64-ucrt-x86_64-nasm
             make
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target
+            ~/.cargo/registry
+            ~/AppData/Local/ButterpolloRust/shader-cache
+          key: engine-${{ env.COMMIT }}-${{ hashFiles('app/engine/second-screen.patch') }}
+          restore-keys: engine-${{ env.COMMIT }}-
       - name: Build
         working-directory: engine
         run: |

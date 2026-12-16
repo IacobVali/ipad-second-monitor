@@ -1,6 +1,6 @@
 //! The part that stays running: tray icon, engine, sound and cursor. The window is a separate
 //! process, so its memory is free while it is closed.
-use crate::{audio, cursor, display, hotspot, engine::{self, Engine}, system, ui};
+use crate::{audio, cursor, display, hotspot, engine::{self, Engine}, strip, system, ui};
 use std::{
     process::{Child, Command},
     sync::atomic::{AtomicBool, Ordering::Relaxed},
@@ -62,6 +62,18 @@ fn worker() {
             }
         }
         sleep(Duration::from_secs(2));
+    }
+}
+
+/// The controls on the devices.
+fn controls() {
+    let mut strips = strip::Strips::default();
+    loop {
+        if CONNECTED.load(Relaxed) && let Ok(engine) = Engine::new() {
+            while CONNECTED.load(Relaxed) && strips.serve(&engine).is_ok() {}
+        }
+        strips = strip::Strips::default();
+        sleep(Duration::from_secs(1));
     }
 }
 
@@ -127,6 +139,7 @@ pub fn run(show: bool) {
         .with_menu_on_left_click(false)
         .build();
     std::thread::spawn(worker);
+    std::thread::spawn(controls);
 
     let (mut window, mut hook) = (None, None);
     if show {

@@ -1,7 +1,12 @@
 # Streaming engine
 
-Second Screen runs [Rubylight](https://github.com/RamazanKara/Rubylight) 7.9.3 (GPL-3.0) with one change,
-[live-mute.patch](live-mute.patch): a device's `audio_muted` setting silences its running stream, so sound can
-move between devices without reconnecting.
+Second Screen runs [Rubylight](https://github.com/RamazanKara/Rubylight) 7.9.3 (GPL-3.0) with one patch,
+[second-screen.patch](second-screen.patch):
+
+- A device's `audio_muted` setting silences its running stream, so sound can move between devices without reconnecting.
+- Moonlight lists three screens: Second Display, Controls, and Display + Controls.
+- The app draws the music and volume controls into the stream and gets the taps on them; the Windows monitor is
+  smaller by the same amount. All of this is in `rust/host/stream/src/strip.rs`.
+- The app can change a running stream's bitrate.
 
 [The workflow](../.github/workflows/engine.yml) builds `butterpollo.exe` from the official source plus that patch.

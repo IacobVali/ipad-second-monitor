@@ -1,5 +1,5 @@
 //! The window.
-use crate::{hotspot, engine::{Device, Engine, LAPTOP, Request, Result}, install, system, tray};
+use crate::{hotspot, engine::{Device, Engine, LAPTOP, Request, Result, Strip}, install, soundtest, system, tray};
 use eframe::egui::{self, Color32, RichText};
 use std::{
     collections::HashMap,
@@ -46,6 +46,47 @@ enum Action {
     Disconnect(String),
     Forget(String),
     Sound,
+    Strip(String, Strip),
+    Try { device: Box<Device>, mbps: u32 },
+    /// Ends the sound test, with the bitrate to keep or none to change nothing.
+    Tried { id: String, keep: Option<u32> },
+    NoLimit(String),
+}
+
+/// A running sound test.
+struct Test {
+    device: Device,
+    steps: Vec<u32>,
+    at: usize,
+    /// Where the sound was before.
+    sound: String,
+}
+
+fn act(action: Action) -> Result<()> {
+    let engine = Engine::new()?;
+    match action {
+        Action::Install => install::request(),
+        Action::Pair { request, pin, name } => engine.pair(&request, &pin, &name),
+        Action::Disconnect(id) => engine.disconnect(&id),
+        Action::Forget(id) => engine.forget(&id),
+        Action::Sound => engine.route_sound(&engine.devices()?),
+        Action::Strip(id, strip) => engine.save_strip(&id, &strip),
+        Action::Try { device, mbps } => {
+            engine.route_sound(&engine.devices()?)?;
+            soundtest::start(device.monitor);
+            engine.set_bitrate(&device.id, mbps)
+        }
+        Action::Tried { id, keep } => {
+            soundtest::stop();
+            engine.route_sound(&engine.devices()?)?;
+            if let Some(mbps) = keep {
+                engine.set_bitrate(&id, mbps)?;
+                engine.save_bitrate(&id, keep)?;
+            }
+            Ok(())
+        }
+        Action::NoLimit(id) => engine.save_bitrate(&id, None),
+    }
 }
 
 /// Does everything that can take time, so the window never freezes.
@@ -91,14 +132,12 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
             Action::Install => {
                 state.lock().unwrap().busy = true;
                 ctx.request_repaint();
+                // Before there is an engine to talk to.
                 let result = install::request();
                 state.lock().unwrap().checked = false;
                 result
             }
-            Action::Pair { request, pin, name } => Engine::new().and_then(|e| e.pair(&request, &pin, &name)),
-            Action::Disconnect(id) => Engine::new().and_then(|e| e.disconnect(&id)),
-            Action::Forget(id) => Engine::new().and_then(|e| e.forget(&id)),
-            Action::Sound => Engine::new().and_then(|e| e.route_sound(&e.devices()?)),
+            action => act(action),
         };
         state.lock().unwrap().error = result.err().unwrap_or_default();
     }
@@ -113,6 +152,11 @@ struct App {
     autostart: bool,
     keep_focus: bool,
     want_hotspot: bool,
+    /// The controls' settings being changed, by device.
+    strips: HashMap<String, Strip>,
+    test: Option<Test>,
+    /// The device whose sound stayed robotic at the lowest bitrate.
+    advice: Option<Device>,
 }
 
 impl App {
@@ -156,6 +200,107 @@ impl App {
         }
     }
 
+    fn strip(&mut self, ui: &mut egui::Ui, d: &Device) {
+        egui::CollapsingHeader::new("Display + Controls settings").id_salt(&d.id).show(ui, |ui| {
+            let now = self.strips.entry(d.id.clone()).or_insert_with(|| d.strip.clone());
+            let before = now.clone();
+            let presets = [(8, "Small"), (12, "Medium"), (17, "Large")];
+            ui.horizontal(|ui| {
+                ui.label("Size");
+                for (percent, name) in presets {
+                    ui.selectable_value(&mut now.percent, percent, name);
+                }
+                let label = ui.label("or custom");
+                ui.add(egui::Slider::new(&mut now.percent, 6..=35).suffix("% of the screen")).labelled_by(label.id);
+            });
+            ui.horizontal(|ui| {
+                ui.label("Place");
+                ui.selectable_value(&mut now.top, false, "Bottom");
+                ui.selectable_value(&mut now.top, true, "Top");
+            });
+            ui.checkbox(&mut now.hide, "Hide by itself, like the Windows taskbar. Tap that edge to bring it back.");
+            let changed = *now != before;
+            let now = now.clone();
+            if changed {
+                self.send(Action::Strip(d.id.clone(), now));
+            }
+            ui.weak("Used the next time the device opens Display + Controls.");
+        });
+    }
+
+    fn start_test(&mut self, d: &Device) {
+        let test = Test { device: d.clone(), steps: soundtest::steps(d.limit), at: 0, sound: self.sound.clone() };
+        self.advice = None;
+        self.choose_sound(d.id.clone());
+        self.send(Action::Try { device: Box::new(d.clone()), mbps: test.steps[0] });
+        self.test = Some(test);
+    }
+
+    fn choose_sound(&mut self, id: String) {
+        self.sound = id;
+        system::set_setting("sound", &self.sound);
+    }
+
+    fn end_test(&mut self, keep: Option<u32>) -> Option<Action> {
+        let test = self.test.take()?;
+        self.choose_sound(test.sound);
+        Some(Action::Tried { id: test.device.id, keep })
+    }
+
+    fn testing(&mut self, ui: &mut egui::Ui, s: &State) {
+        if let Some(d) = &self.advice {
+            let (name, close) = (d.name.clone(), ui.button("Close").clicked());
+            ui.heading(format!("Still robotic at 5 Mbps on {name}"));
+            ui.label("Lower the bitrate on the device itself:");
+            ui.label("1. Close the screen in Moonlight and open its Settings (the gear).");
+            ui.label("2. Set \"Bitrate\" to 5 Mbps or lower. 60 FPS instead of 120 also helps.");
+            ui.label("3. Open the screen again and repeat the test, closer to this PC.");
+            if let Some(delay) = s.devices.iter().find(|now| now.id == d.id).and_then(|now| now.delay) {
+                let verdict = if delay > 40.0 { "slow: the Wi-Fi is the likely cause" } else { "normal" };
+                ui.label(format!("Wi-Fi delay now: {delay:.0} ms ({verdict})."));
+            }
+            ui.separator();
+            if close {
+                self.advice = None;
+            }
+            return;
+        }
+        let Some(test) = &self.test else { return };
+        // Gone in the middle: nothing to learn any more.
+        if !s.devices.iter().any(|d| d.id == test.device.id && d.connected) {
+            if let Some(end) = self.end_test(None) {
+                self.send(end);
+            }
+            return;
+        }
+        let mbps = test.steps[test.at];
+        ui.heading(format!("Sound test on {}", test.device.name));
+        ui.label(format!("A melody plays there now at {mbps} Mbps. Listen for a few seconds: how does it sound?"));
+        let (at, device) = (test.at, Box::new(test.device.clone()));
+        let (first, next) = (test.steps[0], test.steps.get(at + 1).copied());
+        let [sharp, robotic, cancel] = ui
+            .horizontal(|ui| ["Sharp", "Robotic", "Cancel"].map(|name| ui.button(name).clicked()))
+            .inner;
+        let mut keep = None;
+        if sharp {
+            // Sharp at once: no limit needed.
+            keep = (at > 0).then_some(mbps);
+        } else if robotic && let Some(mbps) = next {
+            self.send(Action::Try { device, mbps });
+            self.test.as_mut().unwrap().at += 1;
+            return;
+        } else if robotic {
+            keep = Some(mbps);
+            self.advice = Some(*device);
+        } else if cancel {
+            self.send(Action::Try { device, mbps: first });
+        }
+        if (sharp || robotic || cancel) && let Some(end) = self.end_test(keep) {
+            self.send(end);
+        }
+        ui.separator();
+    }
+
     fn devices(&mut self, ui: &mut egui::Ui, s: &State) {
         ui.heading("Devices");
         if s.devices.is_empty() {
@@ -182,6 +327,18 @@ impl App {
                     }
                 }
             });
+            ui.horizontal(|ui| {
+                if d.connected && d.limit > 0 && self.test.is_none() && ui.button("Test sound").clicked() {
+                    self.start_test(d);
+                }
+                if let Some(saved) = d.saved {
+                    ui.label(format!("Sharp sound up to {saved} Mbps."));
+                    if ui.button("Remove this limit").on_hover_text("Moonlight's own setting counts again the next time this device connects.").clicked() {
+                        self.send(Action::NoLimit(d.id.clone()));
+                    }
+                }
+            });
+            self.strip(ui, d);
         }
     }
 
@@ -220,11 +377,18 @@ impl App {
                 }
             });
         }
-        ui.label("4. Type the PIN it shows here, then open \"Remote Monitor\" in Moonlight.");
+        ui.label("4. Type the PIN it shows here, then open \"Second Display\", \"Controls\" or \"Display + Controls\" in Moonlight.");
     }
 }
 
 impl eframe::App for App {
+    /// Closing the window ends a running test.
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if let Some(end) = self.end_test(None) {
+            let _ = act(end);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let s = self.state.lock().unwrap().clone();
         egui::CentralPanel::default().show(ui, |ui| {
@@ -238,6 +402,7 @@ impl eframe::App for App {
                     self.parts(ui, &s);
                 }
                 if s.running {
+                    self.testing(ui, &s);
                     self.devices(ui, &s);
                     ui.separator();
                     self.sound(ui, &s);
@@ -304,6 +469,9 @@ pub fn run() {
             autostart: system::starts_with_windows(),
             keep_focus: !system::setting("keep-taps-focus").is_empty(),
             want_hotspot: system::setting("hotspot") == "on",
+            strips: HashMap::new(),
+            test: None,
+            advice: None,
         }))
     }));
 }

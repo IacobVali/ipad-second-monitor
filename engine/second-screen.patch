@@ -1,0 +1,1455 @@
+diff --git a/rust/core/media-policy/src/display_policy.rs b/rust/core/media-policy/src/display_policy.rs
+index b2a8ba0..bb2fa7b 100644
+--- a/rust/core/media-policy/src/display_policy.rs
++++ b/rust/core/media-policy/src/display_policy.rs
+@@ -320,6 +320,14 @@ pub fn client_display_scale(
+ /// Sizes and offsets are even for 4:2:0 chroma. A shape within a pixel of
+ /// the stream's fills it, as in the GPU converter.
+ pub fn letterbox(source: (u32, u32), target: (u32, u32)) -> (u32, u32, u32, u32) {
++    letterbox_at(source, target, 0)
++}
++/// [`letterbox`] against an edge of the stream (`Negotiated::picture_edge`).
++pub fn letterbox_at(
++    source: (u32, u32),
++    target: (u32, u32),
++    edge: u8,
++) -> (u32, u32, u32, u32) {
+     let full = (0, 0, target.0, target.1);
+     if source.0 == 0 || source.1 == 0 || source == target {
+         return full;
+@@ -333,15 +341,24 @@ pub fn letterbox(source: (u32, u32), target: (u32, u32)) -> (u32, u32, u32, u32)
+     }
+     let even = |value: f64, limit: u32| ((value.round() as u32) & !1).max(2).min(limit);
+     let (w, h) = (even(w, target.0), even(h, target.1));
+-    (((target.0 - w) / 2) & !1, ((target.1 - h) / 2) & !1, w, h)
++    let y = match edge {
++        0 => ((target.1 - h) / 2) & !1,
++        1 => 0,
++        _ => target.1 - h,
++    };
++    (((target.0 - w) / 2) & !1, y, w, h)
+ }
+ /// Where the display's picture sits in the stream, or None when it fills the
+ /// stream: a display of another shape is letterboxed (see `letterbox`).
+-pub fn picture(display: (u32, u32), stream: (u32, u32)) -> Option<(u32, u32, u32, u32)> {
++pub fn picture(
++    display: (u32, u32),
++    stream: (u32, u32),
++    edge: u8,
++) -> Option<(u32, u32, u32, u32)> {
+     if stream.0 == 0 || stream.1 == 0 {
+         return None;
+     }
+-    let picture = letterbox(display, stream);
++    let picture = letterbox_at(display, stream, edge);
+     (picture != (0, 0, stream.0, stream.1)).then_some(picture)
+ }
+ /// A point the client gives as fractions of the whole stream, black bars
+diff --git a/rust/core/media-policy/src/display_policy/tests.rs b/rust/core/media-policy/src/display_policy/tests.rs
+index 3d46502..68f6575 100644
+--- a/rust/core/media-policy/src/display_policy/tests.rs
++++ b/rust/core/media-policy/src/display_policy/tests.rs
+@@ -480,6 +480,8 @@ fn other_shapes_are_centred_with_bars() {
+     // Within a pixel of the stream's shape fills it.
+     assert_eq!(letterbox((1921, 1080), (1920, 1080)), (0, 0, 1920, 1080));
+     assert_eq!(letterbox((0, 0), (1920, 1080)), (0, 0, 1920, 1080));
++    assert_eq!(letterbox_at((2360, 1440), (2360, 1640), 1), (0, 0, 2360, 1440));
++    assert_eq!(letterbox_at((2360, 1432), (2360, 1640), 2), (0, 208, 2360, 1432));
+ }
+ #[test]
+ fn touch_on_a_letterboxed_stream_lands_on_the_picture_not_the_bars() {
+diff --git a/rust/core/media-policy/src/rtsp.rs b/rust/core/media-policy/src/rtsp.rs
+index e83aa06..d17c9d0 100644
+--- a/rust/core/media-policy/src/rtsp.rs
++++ b/rust/core/media-policy/src/rtsp.rs
+@@ -41,6 +41,9 @@ pub struct Negotiated {
+     pub display_width: u32,
+     #[serde(default)]
+     pub display_height: u32,
++    /// Where a display of another shape sits: 0 in the middle, 1 at the top, 2 at the bottom.
++    #[serde(default)]
++    pub picture_edge: u8,
+     pub fps: u32,
+     #[serde(default)]
+     pub rate_millihz: u32,
+@@ -181,6 +184,7 @@ impl Default for Negotiated {
+             height: 1080,
+             display_width: 0,
+             display_height: 0,
++            picture_edge: 0,
+             fps: 60,
+             rate_millihz: 0,
+             bitrate_kbps: 20000,
+diff --git a/rust/core/session/src/remote.rs b/rust/core/session/src/remote.rs
+index 6ca7283..942a44e 100644
+--- a/rust/core/session/src/remote.rs
++++ b/rust/core/session/src/remote.rs
+@@ -11,6 +11,9 @@ pub enum Control {
+ }
+ pub fn identify(id: u32, uuid: &str) -> Option<Control> {
+     for (offset, control) in [
++        (0, Control::Monitor),
++        (8, Control::Monitor),
++        (9, Control::Monitor),
+         (1, Control::Resume),
+         (2, Control::DisconnectMonitor),
+         (3, Control::DisconnectInput),
+@@ -30,6 +33,28 @@ pub fn identify(id: u32, uuid: &str) -> Option<Control> {
+     None
+ }
+ 
++/// Second Screen's three screens, by tile: see `strip` in the stream crate.
++pub fn screen(id: u32, uuid: &str) -> Option<&'static str> {
++    screens()
++        .iter()
++        .position(|e| e.id == id || (!uuid.is_empty() && e.uuid == uuid))
++        .map(|at| ["display", "controls", "both"][at])
++}
++/// All that Moonlight lists.
++pub fn screens() -> Vec<Entry> {
++    [(9, "Second Display"), (8, "Controls"), (0, "Display + Controls")]
++        .into_iter()
++        .enumerate()
++        .map(|(index, (offset, title))| Entry {
++            id: 2147483500 + offset,
++            uuid: format!("9a1c5a25-58fe-40e0-b9aa-7d3f0000000{offset}"),
++            title: title.into(),
++            index,
++            art_version: "second-screen-1".into(),
++        })
++        .collect()
++}
++
+ pub fn running_game_id(app: u32) -> u32 {
+     let source = app & 0x7fff_ffff;
+     let mut candidate = source ^ 0x4000_0000;
+@@ -324,6 +349,19 @@ mod tests {
+         assert_eq!(sorted, titles);
+     }
+     #[test]
++    fn every_screen_is_a_monitor_with_its_own_name() {
++        let names: Vec<_> = screens()
++            .iter()
++            .map(|e| {
++                assert_eq!(identify(e.id, ""), Some(Control::Monitor));
++                assert_eq!(screen(0, &e.uuid), screen(e.id, ""));
++                screen(e.id, "").unwrap()
++            })
++            .collect();
++        assert_eq!(names, ["display", "controls", "both"]);
++        assert_eq!(screen(2147483505, ""), None);
++    }
++    #[test]
+     fn confirmations_are_scoped_to_client_action_generation_target_and_expiry() {
+         use std::time::{Duration, Instant};
+         let mut book = Confirmations::default();
+diff --git a/rust/host/stream/src/lib.rs b/rust/host/stream/src/lib.rs
+index cbbad17..f0d50e5 100644
+--- a/rust/host/stream/src/lib.rs
++++ b/rust/host/stream/src/lib.rs
+@@ -58,6 +58,7 @@ pub mod state;
+ pub mod steam;
+ pub mod steamgriddb;
+ pub mod stream;
++pub mod strip;
+ pub mod stream_focus;
+ 
+ /// Reads a Windows display output's DPI scale in percent (e.g. `100`, `150`, `200`).
+diff --git a/rust/host/stream/src/nvhttp.rs b/rust/host/stream/src/nvhttp.rs
+index 2caa077..94909cf 100644
+--- a/rust/host/stream/src/nvhttp.rs
++++ b/rust/host/stream/src/nvhttp.rs
+@@ -452,61 +452,8 @@ async fn applist(
+     }
+     h.request_codec_probe();
+     h.wait_for_startup_codecs(STARTUP_CODEC_WAIT).await;
+-    // ApolloSync or MoonDeckBuddy may have changed apps.json since the last list.
+-    let reloading = h.clone();
+-    if let Err(error) = tokio::task::spawn_blocking(move || reloading.reload_apps()).await {
+-        tracing::warn!(%error, "reloading the app library failed");
+-    }
+-    let apps = h.apps.read().unwrap().clone();
+-    let config = h.config.read().unwrap().clone();
+-    // The co-op entries follow the user's apps; reading Nucleus Co-op's
+-    // handlers and games touches files.
+-    let coop = {
+-        let (h, apps) = (h.clone(), apps.clone());
+-        let configured = crate::nucleus::configured(&config);
+-        match tokio::task::spawn_blocking(move || h.nucleus.entries(&apps, &configured)).await {
+-            Ok(coop) => coop,
+-            // The user's apps still list; only the co-op entries are missing.
+-            Err(error) => {
+-                tracing::error!(%error, "Co-op helper: the co-op entries did not load");
+-                Vec::new()
+-            }
+-        }
+-    };
+-    let configured = apps
+-        .iter()
+-        .map(|app| remote::Entry {
+-            id: app.id(),
+-            title: app.name.clone(),
+-            index: 0,
+-            uuid: app
+-                .extra
+-                .get("uuid")
+-                .and_then(serde_json::Value::as_str)
+-                .unwrap_or("")
+-                .into(),
+-            art_version: app.id().to_string(),
+-        })
+-        .chain(coop.iter().map(|coop| remote::Entry {
+-            id: coop.id(),
+-            title: coop.entry.name.clone(),
+-            index: 0,
+-            uuid: String::new(),
+-            art_version: coop.id().to_string(),
+-        }))
+-        .enumerate()
+-        .map(|(index, entry)| remote::Entry { index, ..entry })
+-        .collect();
+-    let game = remote_game(&h);
+-    let projection = remote::project(
+-        &client.uuid,
+-        remote_owner(&h, &client.uuid),
+-        game.as_ref(),
+-        config.boolean("enable_input_only_mode", false),
+-        configured,
+-    );
+-    let entries: Vec<_> = projection
+-        .entries
++    // Second Screen lists its own screens, never the PC's apps.
++    let entries: Vec<_> = remote::screens()
+         .into_iter()
+         .filter(|entry| {
+             let permission = match remote::identify(entry.id, &entry.uuid) {
+@@ -549,6 +496,9 @@ async fn appasset(
+             .find(|a| a.id() == id || a.aliases.contains(&id))
+             .cloned()
+     });
++    if let Some(art) = requested_id.and_then(crate::strip::art) {
++        return ([(header::CONTENT_TYPE, "image/png")], art).into_response();
++    }
+     let assets = h.assets.parent().unwrap_or(&h.assets);
+     let control_art = requested_id
+         .and_then(|id| butterpollo_session::remote::identify(id, ""))
+diff --git a/rust/host/stream/src/nvhttp/launch.rs b/rust/host/stream/src/nvhttp/launch.rs
+index f6490c9..4d68e72 100644
+--- a/rust/host/stream/src/nvhttp/launch.rs
++++ b/rust/host/stream/src/nvhttp/launch.rs
+@@ -241,6 +241,17 @@ pub fn start(h: Shared, connection: Connection, args: Args, resume: bool) -> Res
+         ControlFlow::Continue(owner) => owner,
+         ControlFlow::Break(response) => return response,
+     };
++    let screen = remote::screen(requested, args.get("appuuid").map_or("", String::as_str));
++    // Its monitor is still there for another screen or strip size: make a new one.
++    let owner = if let Some(screen) = screen
++        && crate::strip::changed(&client, &args, screen)
++        && owner == remote::Owner::Monitor
++    {
++        crate::remote_display::disconnect(&h, Some(&client.uuid));
++        remote::Owner::None
++    } else {
++        owner
++    };
+     // A guest streams the running game, also when it named the game in a `/launch`.
+     let required_permission = Some(
+         if resume
+@@ -279,6 +290,10 @@ pub fn start(h: Shared, connection: Connection, args: Args, resume: bool) -> Res
+         }
+         let mut launch =
+             build_launch_session(&connection, &args, client, app_id, role, key, key_id);
++        launch.options.remove(crate::strip::SCREEN);
++        if let Some(screen) = screen {
++            launch.options.insert(crate::strip::SCREEN.into(), screen.into());
++        }
+         if let Some(id) = guest {
+             launch.options.insert(
+                 butterpollo_session::multiclient::LAUNCH_OPTION.into(),
+diff --git a/rust/host/stream/src/nvhttp/launch_steps.rs b/rust/host/stream/src/nvhttp/launch_steps.rs
+index 552618d..ad7377b 100644
+--- a/rust/host/stream/src/nvhttp/launch_steps.rs
++++ b/rust/host/stream/src/nvhttp/launch_steps.rs
+@@ -587,6 +587,7 @@ pub(super) fn prepare_launch_display(
+     // The display keeps the mode the launch asked for; the host's cap shrinks
+     // only the picture the encoder codes.
+     crate::stream::cap_stream_resolution(&mut stream, &config, &launch.warnings);
++    crate::strip::shape(&mut stream, launch);
+     stream.validate()?;
+     // A co-op player streams its game window: no display is prepared.
+     if launch.nucleus.is_some() {
+diff --git a/rust/host/stream/src/rtsp_server.rs b/rust/host/stream/src/rtsp_server.rs
+index 87c60b7..c4e49cf 100644
+--- a/rust/host/stream/src/rtsp_server.rs
++++ b/rust/host/stream/src/rtsp_server.rs
+@@ -405,6 +405,7 @@ async fn connection(
+                         &config,
+                         &launch.warnings,
+                     );
++                    crate::strip::shape(&mut negotiated, &launch);
+                     // The client's own picks, before host policy turns HDR off.
+                     crate::extensions::stream_offered(&h, &config, dolby, &launch)
+                         .check_announce(&negotiated)?;
+diff --git a/rust/host/stream/src/stream/audio.rs b/rust/host/stream/src/stream/audio.rs
+index 1da443a..39d736a 100644
+--- a/rust/host/stream/src/stream/audio.rs
++++ b/rust/host/stream/src/stream/audio.rs
+@@ -752,6 +752,17 @@ impl Media {
+                 }
+                 // Counted before the mutable pass below borrows the samples.
+                 let packet_count = packets.samples.len();
++                // Second Screen: a device's `audio_muted` setting silences its running stream.
++                let device_muted = h
++                    .paired
++                    .read()
++                    .unwrap_or_else(std::sync::PoisonError::into_inner)
++                    .clients
++                    .iter()
++                    .find(|client| client.uuid == s.launch.client.uuid)
++                    .is_some_and(|client| {
++                        client.extra.get("audio_muted") == Some(&serde_json::Value::Bool(true))
++                    });
+                 for (index, (samples, &at)) in packets
+                     .samples
+                     .iter_mut()
+@@ -780,6 +791,9 @@ impl Media {
+                                 .push_mirror(&s.launch.id, samples, client_channels);
+                         }
+                     }
++                    if device_muted {
++                        samples.fill(0.0);
++                    }
+                     let dropped = encoder.send(output.as_mut(), samples, now, at, &s.dvr)?;
+                     for _ in 0..dropped.refused {
+                         loss.unsent();
+diff --git a/rust/host/stream/src/stream/control/event_loop.rs b/rust/host/stream/src/stream/control/event_loop.rs
+index ca94c60..20ee8b6 100644
+--- a/rust/host/stream/src/stream/control/event_loop.rs
++++ b/rust/host/stream/src/stream/control/event_loop.rs
+@@ -862,6 +862,10 @@ pub(super) fn follow_couch_menu(
+     p: &mut ControlPeer,
+     s: &Arc<Session>,
+ ) {
++    // The strip is this stream's panel.
++    if s.launch.options.contains_key(crate::strip::SCREEN) {
++        return;
++    }
+     if p.couch
+         .follow_at(s, h.config_version.load(Ordering::Acquire), || {
+             effective_config(h, &s.launch)
+diff --git a/rust/host/stream/src/stream/control/input.rs b/rust/host/stream/src/stream/control/input.rs
+index 98fa28c..03e11c9 100644
+--- a/rust/host/stream/src/stream/control/input.rs
++++ b/rust/host/stream/src/stream/control/input.rs
+@@ -248,6 +248,7 @@ pub(super) fn ensure_input_ready(
+                 );
+                 s.launch.warnings.clear("input_initialization");
+                 i.set_stream_size(s.config.width, s.config.height);
++                i.set_picture_edge(s.config.picture_edge);
+                 if s.client_cursor.active() {
+                     i.note_client_cursor_enabled();
+                 }
+@@ -324,6 +325,7 @@ pub(super) fn apply_input(
+     monitor_switches: &std::sync::mpsc::SyncSender<(Arc<Session>, u8)>,
+     received: Option<Instant>,
+ ) {
++    p.strip.take(s, &mut p.inputs);
+     p.pads_wait.hold(&mut p.inputs);
+     let measured = !p.inputs.is_empty() && (p.injector.is_some() || p.coop.is_some());
+     // Nor the couch menu, which the PC's display would show.
+diff --git a/rust/host/stream/src/stream/control/peer.rs b/rust/host/stream/src/stream/control/peer.rs
+index 805794a..a74956c 100644
+--- a/rust/host/stream/src/stream/control/peer.rs
++++ b/rust/host/stream/src/stream/control/peer.rs
+@@ -57,6 +57,7 @@ pub(in crate::stream) struct ControlPeer {
+     pub(super) direct_input: bool,
+     /// The couch menu's filter for this peer's session.
+     pub(super) couch: crate::couch_menu::PeerMenu,
++    pub(super) strip: crate::strip::Pointer,
+     /// Haptics from game audio for this peer's controllers.
+     pub(super) audio_haptics: audio_haptics::PeerHaptics,
+     /// The keyboard layout keys go with (0x553E, `keyboard_layout`).
+@@ -128,6 +129,7 @@ impl ControlPeer {
+             session,
+             inputs: vec![],
+             pointer_gaps: Default::default(),
++            strip: Default::default(),
+             inject_max: Duration::ZERO,
+             denied: 0,
+             steam_attributes_refused: false,
+diff --git a/rust/host/stream/src/strip.rs b/rust/host/stream/src/strip.rs
+new file mode 100644
+index 0000000..173b6ca
+--- /dev/null
++++ b/rust/host/stream/src/strip.rs
+@@ -0,0 +1,403 @@
++//! Second Screen's music and volume strip. The Second Screen app draws it and acts on its taps;
++//! this places it in the stream, keeps the Windows monitor out of its way and holds its taps
++//! back from Windows. Its picture travels as the couch menu's panel, which these streams lack.
++use crate::state::{Launch, Session, Shared};
++use anyhow::{Context, Result, ensure};
++use butterpollo_input_policy::{couch_menu, input::Input};
++use serde_json::{Value, json};
++use std::collections::{BTreeMap, VecDeque};
++use std::sync::{Arc, Mutex, PoisonError};
++
++/// The launch option naming the chosen screen. Only the host sets it.
++pub const SCREEN: &str = "secondScreen";
++/// The Windows monitor behind a controls-only screen, which nobody sees.
++const HIDDEN_MONITOR: (u32, u32) = (800, 600);
++/// How far from its edge a tap brings back a hidden strip.
++const EDGE_ZONE: u32 = 32;
++const MAX_TAPS: usize = 256;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Layout {
++    pub y: u32,
++    pub height: u32,
++    pub top: bool,
++    /// Like an auto-hidden taskbar: the monitor keeps the whole stream.
++    pub hide: bool,
++    /// Controls only: the strip is the whole picture.
++    pub all: bool,
++}
++
++pub fn layout(launch: &Launch, height: u32) -> Option<Layout> {
++    let screen = launch.options.get(SCREEN)?;
++    if screen == "controls" {
++        return Some(Layout { y: 0, height, top: true, hide: false, all: true });
++    }
++    let (percent, top, hide) = settings(&launch.client.extra);
++    Some(split(height, percent, top, hide)).filter(|_| screen == "both")
++}
++fn settings(extra: &BTreeMap<String, Value>) -> (u32, bool, bool) {
++    let percent = extra.get("strip_percent").and_then(Value::as_u64).unwrap_or(12);
++    let on = |key: &str| extra.get(key) == Some(&Value::Bool(true));
++    (percent.clamp(5, 40) as u32, on("strip_top"), on("strip_hide"))
++}
++/// The encoder's blocks are 16 pixels, so the strip starts and the picture ends on one.
++fn split(height: u32, percent: u32, top: bool, hide: bool) -> Layout {
++    let wanted = height * percent / 100;
++    let (y, height) = if top {
++        (0, wanted.next_multiple_of(16))
++    } else {
++        let y = (height - wanted) / 16 * 16;
++        (y, height - y)
++    };
++    Layout { y, height, top, hide, all: false }
++}
++
++/// Gives the Windows monitor the part of the stream the strip leaves.
++pub fn shape(stream: &mut butterpollo_media_policy::rtsp::Negotiated, launch: &Launch) {
++    let Some(strip) = layout(launch, stream.height) else { return };
++    if strip.all {
++        (stream.display_width, stream.display_height) = HIDDEN_MONITOR;
++    } else if !strip.hide {
++        (stream.display_width, stream.display_height) =
++            (stream.width, stream.height - strip.height);
++        stream.picture_edge = if strip.top { 2 } else { 1 };
++    }
++}
++
++/// Whether this launch needs another monitor than the one `client` still has.
++pub fn changed(
++    client: &butterpollo_session::state::Client,
++    args: &std::collections::HashMap<String, String>,
++    screen: &str,
++) -> bool {
++    static LAST: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
++    let now = format!(
++        "{screen} {:?} {:?} {:?}",
++        args.get("mode"),
++        args.get("hdrMode"),
++        settings(&client.extra)
++    );
++    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
++    last.insert(client.uuid.clone(), now.clone()).is_some_and(|before| before != now)
++}
++
++/// Moonlight's tile pictures.
++pub fn art(id: u32) -> Option<&'static [u8]> {
++    Some(match butterpollo_session::remote::screen(id, "")? {
++        "controls" => include_bytes!("strip/controls.png"),
++        "both" => include_bytes!("strip/both.png"),
++        _ => include_bytes!("strip/display.png"),
++    })
++}
++
++#[derive(Clone, Debug, PartialEq)]
++struct Tap {
++    stream: String,
++    /// `down`, `move`, `up`, `scroll`, `show` (the hidden strip's edge) or `outside`.
++    kind: &'static str,
++    /// Mouse button or finger.
++    id: u32,
++    x: i32,
++    y: i32,
++}
++static TAPS: Mutex<VecDeque<Tap>> = Mutex::new(VecDeque::new());
++static BELL: tokio::sync::Notify = tokio::sync::Notify::const_new();
++
++/// What one control connection is pressing.
++#[derive(Default)]
++pub struct Pointer {
++    at: (f32, f32),
++    /// Mouse buttons and fingers that went down on the strip: theirs until they lift.
++    buttons: Vec<u8>,
++    fingers: Vec<u32>,
++    /// Mouse buttons that went down on the Windows picture.
++    outside: Vec<u8>,
++}
++/// The pen among the fingers.
++const PEN: u32 = u32::MAX;
++
++impl Pointer {
++    /// Takes what belongs to the strip out of `inputs`.
++    pub fn take(&mut self, s: &Session, inputs: &mut Vec<Input>) {
++        if inputs.is_empty() || !s.launch.options.contains_key(SCREEN) {
++            return;
++        }
++        let mode = s.stream_mode();
++        let Some(strip) = layout(&s.launch, mode.height) else { return };
++        let shown = couch_menu::Shared::is_open(s.couch_menu.load());
++        let mut taps = Vec::new();
++        inputs.retain(|event| !self.claims(event, (mode.width, mode.height), strip, shown, &mut taps));
++        if taps.is_empty() {
++            return;
++        }
++        let mut queue = TAPS.lock().unwrap_or_else(PoisonError::into_inner);
++        for (kind, id, x, y) in taps {
++            // A slow app needs only the newest place of a drag.
++            if kind == "move"
++                && let Some(last) = queue.back_mut()
++                && (last.kind, last.id, last.stream.as_str()) == ("move", id, s.launch.id.as_str())
++            {
++                (last.x, last.y) = (x, y);
++            } else if queue.len() < MAX_TAPS {
++                queue.push_back(Tap { stream: s.launch.id.clone(), kind, id, x, y });
++            }
++        }
++        drop(queue);
++        BELL.notify_one();
++    }
++
++    fn claims(
++        &mut self,
++        event: &Input,
++        (width, height): (u32, u32),
++        strip: Layout,
++        shown: bool,
++        taps: &mut Vec<(&'static str, u32, i32, i32)>,
++    ) -> bool {
++        let hidden = strip.hide && !shown;
++        let inside = |(_, y): (f32, f32)| {
++            let y = y * height as f32;
++            match (hidden, strip.top) {
++                (false, _) => y >= strip.y as f32 && y < (strip.y + strip.height) as f32,
++                (true, true) => y < EDGE_ZONE as f32,
++                (true, false) => y >= (height - EDGE_ZONE) as f32,
++            }
++        };
++        let mut tell = |kind: &'static str, id: u32, (x, y): (f32, f32)| {
++            let (x, y) = (x * width as f32, y * height as f32 - strip.y as f32);
++            taps.push((kind, id, x as i32, y as i32));
++        };
++        let down = if hidden { "show" } else { "down" };
++        match *event {
++            Input::Absolute { x, y, width, height } => {
++                let part = |v: i16, of: i16| (f32::from(v) / f32::from(of.max(1))).clamp(0., 1.);
++                self.at = (part(x, width), part(y, height));
++                if let Some(&button) = self.buttons.last() {
++                    tell("move", button.into(), self.at);
++                    return true;
++                }
++                // The cursor stays where it is while the finger is over the strip.
++                self.outside.is_empty() && inside(self.at)
++            }
++            Input::MouseButton { button, down: true } => {
++                if self.outside.is_empty() && inside(self.at) {
++                    self.buttons.push(button);
++                    tell(down, button.into(), self.at);
++                    return true;
++                }
++                self.outside.push(button);
++                if strip.hide && shown {
++                    tell("outside", button.into(), self.at);
++                }
++                false
++            }
++            Input::MouseButton { button, down: false } => {
++                self.outside.retain(|&b| b != button);
++                let held = self.buttons.len();
++                self.buttons.retain(|&b| b != button);
++                if self.buttons.len() == held {
++                    return false;
++                }
++                tell("up", button.into(), self.at);
++                true
++            }
++            Input::Scroll { amount, horizontal } => {
++                let over = inside(self.at) && !hidden;
++                if over {
++                    let sideways = if horizontal { amount } else { -amount };
++                    taps.push(("scroll", 0, sideways.into(), 0));
++                }
++                over
++            }
++            Input::Touch { event, id, x, y, .. } => {
++                self.finger(event, id, (x, y), inside((x, y)), down, strip.hide && shown, &mut tell)
++            }
++            Input::Pen { event, x, y, .. } => {
++                self.finger(event, PEN, (x, y), inside((x, y)), down, strip.hide && shown, &mut tell)
++            }
++            _ => false,
++        }
++    }
++
++    /// Moonlight's touch events: 0 hover, 1 down, 2 up, 3 move, 4 cancel, 6 hover end, 7 cancel all.
++    #[allow(clippy::too_many_arguments)]
++    fn finger(
++        &mut self,
++        event: u8,
++        id: u32,
++        at: (f32, f32),
++        inside: bool,
++        down: &'static str,
++        closes: bool,
++        tell: &mut impl FnMut(&'static str, u32, (f32, f32)),
++    ) -> bool {
++        let held = self.fingers.contains(&id);
++        match event {
++            1 if inside => {
++                self.fingers.push(id);
++                tell(down, id, at);
++                true
++            }
++            1 => {
++                if closes {
++                    tell("outside", id, at);
++                }
++                false
++            }
++            3 if held => {
++                tell("move", id, at);
++                true
++            }
++            2 | 4 if held => {
++                self.fingers.retain(|&f| f != id);
++                tell("up", id, at);
++                true
++            }
++            7 => {
++                for id in std::mem::take(&mut self.fingers) {
++                    tell("up", id, at);
++                }
++                false
++            }
++            0 | 6 => inside,
++            _ => false,
++        }
++    }
++}
++
++fn stream(h: &Shared, id: &str) -> Result<Arc<Session>> {
++    let sessions = h.sessions.lock().unwrap();
++    sessions.active.get(id).filter(|s| !s.stopping()).cloned().context("this stream has ended")
++}
++
++/// The screens that have a strip, and their taps: at once when there are some, else after a second.
++pub async fn wait(h: &Shared) -> Value {
++    let drain = || std::mem::take(&mut *TAPS.lock().unwrap_or_else(PoisonError::into_inner));
++    let mut taps = drain();
++    if taps.is_empty() {
++        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), BELL.notified()).await;
++        taps = drain();
++    }
++    let screens: Vec<_> = h
++        .sessions
++        .lock()
++        .unwrap()
++        .active
++        .values()
++        .filter(|s| !s.stopping())
++        .filter_map(|s| {
++            let mode = s.stream_mode();
++            let strip = layout(&s.launch, mode.height)?;
++            Some(json!({
++                "id": s.launch.id, "uuid": s.launch.client.uuid,
++                "width": mode.width, "height": strip.height,
++                "all": strip.all, "hide": strip.hide,
++                "shown": couch_menu::Shared::is_open(s.couch_menu.load()),
++            }))
++        })
++        .collect();
++    let taps: Vec<_> = taps
++        .iter()
++        .map(|t| json!({"id": t.stream, "kind": t.kind, "finger": t.id, "x": t.x, "y": t.y}))
++        .collect();
++    json!({"status": true, "screens": screens, "taps": taps})
++}
++
++/// Draws whole rows of the strip from row `y` down, as RGBA; the first time all of them.
++pub fn draw(h: &Shared, id: &str, y: u32, rgba: &[u8]) -> Result<()> {
++    let s = stream(h, id)?;
++    let mode = s.stream_mode();
++    let strip = layout(&s.launch, mode.height).context("this stream has no strip")?;
++    let row = mode.width as usize * 4;
++    let (start, total) = (y as usize * row, strip.height as usize * row);
++    ensure!(
++        !rgba.is_empty() && rgba.len().is_multiple_of(row) && start + rgba.len() <= total,
++        "the picture does not fit the strip"
++    );
++    let image: Arc<[u8]> = if rgba.len() == total {
++        rgba.into()
++    } else {
++        let old = s.couch_menu.frame().filter(|f| f.rgba.len() == total);
++        let mut image: Arc<[u8]> = Arc::from(&old.context("draw the whole strip first")?.rgba[..]);
++        Arc::get_mut(&mut image).expect("just made")[start..start + rgba.len()]
++            .copy_from_slice(rgba);
++        image
++    };
++    s.couch_menu.refuse(None);
++    s.couch_menu.open().map_err(anyhow::Error::msg)?;
++    s.couch_menu.publish(couch_menu::Frame {
++        origin: [0, strip.y],
++        size: [mode.width, strip.height],
++        target: [mode.width, mode.height],
++        scale: 1,
++        rgba: image,
++    });
++    Ok(())
++}
++
++pub fn hide(h: &Shared, id: &str) -> Result<()> {
++    stream(h, id)?.couch_menu.close();
++    Ok(())
++}
++
++/// Changes the picture's bitrate of `uuid`'s running streams.
++pub fn bitrate(h: &Shared, uuid: &str, kbps: u64) -> Result<()> {
++    ensure!((500..=100_000).contains(&kbps), "bitrate out of range");
++    for s in h.sessions.lock().unwrap().active.values() {
++        if !s.stopping() && s.launch.client.uuid == uuid {
++            crate::nvhttp::set_client_bitrate(s, kbps as u32, kbps as u32);
++        }
++    }
++    Ok(())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const SIZE: (u32, u32) = (2360, 1640);
++    fn at(y: i16) -> Input {
++        Input::Absolute { x: 1180, y, width: 2360, height: 1640 }
++    }
++    fn button(down: bool) -> Input {
++        Input::MouseButton { button: 1, down }
++    }
++
++    #[test]
++    fn the_strip_and_the_monitor_share_the_stream() {
++        let bottom = split(1640, 12, false, false);
++        assert_eq!((bottom.y, bottom.height), (1440, 200));
++        let top = split(1640, 12, true, false);
++        assert_eq!((top.y, top.height), (0, 208));
++        assert!((bottom.height % 2, top.height % 2) == (0, 0));
++    }
++
++    #[test]
++    fn a_drag_stays_where_it_started() {
++        let strip = split(1640, 12, false, false);
++        let mut pointer = Pointer::default();
++        let mut taps = Vec::new();
++        let mut run = |event: Input| pointer.claims(&event, SIZE, strip, true, &mut taps);
++        // From the strip onto Windows: the strip's until it lifts.
++        assert!(run(at(1500)) && run(button(true)) && run(at(100)) && run(button(false)));
++        // From Windows onto the strip: Windows' until it lifts.
++        assert!(!run(at(100)) && !run(button(true)) && !run(at(1500)) && !run(button(false)));
++        // Hovering over the strip never moves the cursor.
++        assert!(run(at(1500)));
++        assert_eq!(taps, [("down", 1, 1180, 60), ("move", 1, 1180, -1340), ("up", 1, 1180, -1340)]);
++    }
++
++    #[test]
++    fn a_hidden_strip_answers_only_at_its_edge() {
++        let strip = split(1640, 12, false, true);
++        let mut pointer = Pointer::default();
++        let mut taps = Vec::new();
++        assert!(!pointer.claims(&at(1500), SIZE, strip, false, &mut taps));
++        assert!(pointer.claims(&at(1630), SIZE, strip, false, &mut taps));
++        assert!(pointer.claims(&button(true), SIZE, strip, false, &mut taps));
++        assert!(pointer.claims(&button(false), SIZE, strip, true, &mut taps));
++        assert!(!pointer.claims(&at(100), SIZE, strip, true, &mut taps));
++        assert!(!pointer.claims(&button(true), SIZE, strip, true, &mut taps));
++        assert_eq!(taps.iter().map(|t| t.0).collect::<Vec<_>>(), ["show", "up", "outside"]);
++    }
++}
+diff --git a/rust/host/stream/src/strip/both.png b/rust/host/stream/src/strip/both.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..897b60cfd09462e9f6597ac22ee7ba6100eeb880
+GIT binary patch
+literal 10178
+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
+Vgf0tyekqSaTjSZ|vPaPH{{mWaKqUYG
+
+literal 0
+HcmV?d00001
+
+diff --git a/rust/host/stream/src/strip/controls.png b/rust/host/stream/src/strip/controls.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..612143f40d19c3e2057cb88840687f65ef96288a
+GIT binary patch
+literal 8376
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/rust/host/stream/src/strip/display.png b/rust/host/stream/src/strip/display.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c7fbb4d1c34f9913e0e28958d2601bcf04ca0a9
+GIT binary patch
+literal 8981
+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
+AYybcN
+
+literal 0
+HcmV?d00001
+
+diff --git a/rust/host/web/src/web.rs b/rust/host/web/src/web.rs
+index d8a4d24..a9d359c 100644
+--- a/rust/host/web/src/web.rs
++++ b/rust/host/web/src/web.rs
+@@ -132,6 +132,12 @@ pub fn router_with(h: Shared, webrtc: Option<Arc<dyn WebRtcWebService>>) -> Rout
+             "/api/backup/inspect",
+             axum::routing::post(backup::inspect).layer(axum::extract::DefaultBodyLimit::disable()),
+         )
++        // A strip drawn for a large tablet is bigger than any other request.
++        .route(
++            "/api/strip/{action}",
++            axum::routing::post(strip)
++                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
++        )
+         .route(
+             "/api/{*path}",
+             get(api).post(api).patch(api).put(api).delete(api),
+@@ -312,6 +318,34 @@ async fn guard(State(h): State<Shared>, request: Request, next: Next) -> Respons
+     response
+ }
+ 
++/// Second Screen's music and volume strip: `butterpollo_stream::strip`.
++async fn strip(
++    State(h): State<Shared>,
++    axum::extract::Path(action): axum::extract::Path<String>,
++    axum::extract::Query(query): axum::extract::Query<std::collections::HashMap<String, String>>,
++    body: Bytes,
++) -> Response {
++    use butterpollo_stream::strip;
++    if action == "wait" {
++        return Json(strip::wait(&h).await).into_response();
++    }
++    let done = tokio::task::spawn_blocking(move || {
++        let text = |key: &str| query.get(key).map_or("", String::as_str);
++        match action.as_str() {
++            "draw" => strip::draw(&h, text("id"), text("y").parse()?, &body),
++            "hide" => strip::hide(&h, text("id")),
++            "bitrate" => strip::bitrate(&h, text("uuid"), text("kbps").parse()?),
++            _ => anyhow::bail!("unknown API endpoint"),
++        }
++    })
++    .await
++    .unwrap_or_else(|e| Err(e.into()));
++    match done {
++        Ok(()) => Json(json!({"status": true})).into_response(),
++        Err(e) => error(StatusCode::BAD_REQUEST, &e.to_string()),
++    }
++}
++
+ pub(crate) async fn api(
+     State(h): State<Shared>,
+     Extension(connection): Extension<Connection>,
+diff --git a/rust/windows/abi/src/shaders/color.hlsl b/rust/windows/abi/src/shaders/color.hlsl
+index e1d29e4..163c9a3 100644
+--- a/rust/windows/abi/src/shaders/color.hlsl
++++ b/rust/windows/abi/src/shaders/color.hlsl
+@@ -65,7 +65,7 @@ float3 hlg(float3 light) {
+ // AlkaidLab/foundation-sunshine, commit 9d761ba, PR #1387). Copyright (c)
+ // Foundation Sunshine authors, GPL-3.0. `color::method_b` is the CPU reference.
+ // A PQ capture enters as scRGB too (`load`).
+-bool tone_mapped() { return hdr == 0 && pixel != 0 && toneMap != 0 && sdrDesktop == 0; }
++bool tone_mapped() { return hdr == 0 && pixel != 0 && (toneMap & 0xff) != 0 && sdrDesktop == 0; }
+ // BT.2100 LMS matrix composed with the linear primary conversions.
+ static const float3x3 rec709ToLms = {
+     0.295809355, 0.623101305, 0.081089341,
+@@ -230,7 +230,10 @@ bool content(float2 target, out float2 p, out float2 footprint) {
+         footprint = 1 / ratio;
+         return true;
+     }
+-    float2 at = target + 0.5 - (float2(targetSize) - size) * 0.5;
++    // `toneMap`'s second byte is the stream's `picture_edge`.
++    uint edge = toneMap >> 8;
++    float2 anchor = float2(0.5, edge == 0 ? 0.5 : edge == 1 ? 0.0 : 1.0);
++    float2 at = target + 0.5 - (float2(targetSize) - size) * anchor;
+     p = at / scale - 0.5;
+     footprint = 1 / scale;
+     return all(at >= 0) && all(at < size);
+diff --git a/rust/windows/graphics/src/compute/pipeline.rs b/rust/windows/graphics/src/compute/pipeline.rs
+index 4436747..2a54c6f 100644
+--- a/rust/windows/graphics/src/compute/pipeline.rs
++++ b/rust/windows/graphics/src/compute/pipeline.rs
+@@ -469,7 +469,7 @@ pub(super) fn validate_colour_input(values: &[u32; 20]) -> Result<()> {
+     // cbuffer Config: pixel=4, hdr=5, toneMap=17. scRGB/FP16 has an SDR
+     // path, PQ only through the tone mapping.
+     anyhow::ensure!(
+-        values[4] != 2 || values[5] != 0 || values[17] != 0,
++        values[4] != 2 || values[5] != 0 || values[17] & 0xff != 0,
+         "HDR surface supplied to an SDR converter (hdr_sdr_tone_map is off)"
+     );
+     Ok(())
+diff --git a/rust/windows/graphics/src/gpu_color.rs b/rust/windows/graphics/src/gpu_color.rs
+index 61d7d9d..d5de7dd 100644
+--- a/rust/windows/graphics/src/gpu_color.rs
++++ b/rust/windows/graphics/src/gpu_color.rs
+@@ -185,7 +185,7 @@ pub(crate) fn constants(
+     ]);
+     values[11] = u32::from(config.chroma_packing);
+     values[12..].copy_from_slice(&pointer_constants(pointer));
+-    values[17] = u32::from(config.sdr_tone_map);
++    values[17] = u32::from(config.sdr_tone_map) | u32::from(config.picture_edge) << 8;
+     values[19] = tone_map_peak(0);
+     values
+ }
+@@ -342,7 +342,7 @@ fn prepare_source_views(
+         effective_luminance(values[5] != 0, sdr != 0, luminance),
+     );
+     // `toneMap` and `hdr`, as `constants` set them.
+-    let peak = source_peak(values[17] != 0 && values[5] == 0, image);
++    let peak = source_peak(values[17] & 0xff != 0 && values[5] == 0, image);
+     if values[19] != peak {
+         values[19] = peak;
+         *dirty = true;
+diff --git a/rust/windows/graphics/src/overlay.rs b/rust/windows/graphics/src/overlay.rs
+index c2a0567..31a2a1a 100644
+--- a/rust/windows/graphics/src/overlay.rs
++++ b/rust/windows/graphics/src/overlay.rs
+@@ -58,8 +58,13 @@ impl Overlay {
+         ensure!(
+             self.origin
+                 .iter()
+-                .chain(&self.size)
+-                .all(|v| v.is_multiple_of(ALIGN)),
++                .all(|v| v.is_multiple_of(ALIGN))
++                // A panel may also end at the stream's edge, wherever that is.
++                && (0..2).all(|i| {
++                    self.size[i].is_multiple_of(ALIGN)
++                        || (self.size[i].is_multiple_of(2)
++                            && self.origin[i] + self.size[i] == target[i])
++                }),
+             "couch menu overlay: origin {:?} or size {:?} not aligned to {ALIGN}",
+             self.origin,
+             self.size
+diff --git a/rust/windows/io/src/input.rs b/rust/windows/io/src/input.rs
+index 28d71e0..a6d5bc1 100644
+--- a/rust/windows/io/src/input.rs
++++ b/rust/windows/io/src/input.rs
+@@ -185,6 +185,7 @@ pub struct Injector {
+     /// The stream's size: clients place absolute input on the whole stream,
+     /// including the bars around a display of another shape.
+     stream: Option<(u32, u32)>,
++    picture_edge: u8,
+     rect_read: std::time::Instant,
+     lookup: Option<Lookup>,
+     /// The virtual screen (every display), which an unconfined cursor's clip covers: read by
+@@ -356,6 +357,7 @@ impl Injector {
+             rect: None,
+             output: output.to_owned(),
+             stream: None,
++            picture_edge: 0,
+             rect_read: std::time::Instant::now(),
+             lookup: None,
+             virtual_screen: None,
+diff --git a/rust/windows/io/src/input/display_rect.rs b/rust/windows/io/src/input/display_rect.rs
+index 8d55dcf..852f0c8 100644
+--- a/rust/windows/io/src/input/display_rect.rs
++++ b/rust/windows/io/src/input/display_rect.rs
+@@ -170,6 +170,10 @@ impl Injector {
+     pub fn set_stream_size(&mut self, width: u32, height: u32) {
+         self.stream = (width > 0 && height > 0).then_some((width, height));
+     }
++    /// The edge of the stream the display's picture is against (`Negotiated::picture_edge`).
++    pub fn set_picture_edge(&mut self, edge: u8) {
++        self.picture_edge = edge;
++    }
+     /// Where the display's picture sits in the stream, when it does not fill it.
+     pub(super) fn picture(&self) -> Option<(Size, Picture)> {
+         let stream = self.stream?;
+@@ -178,7 +182,7 @@ impl Injector {
+             u32::try_from(rect.right - rect.left).ok()?,
+             u32::try_from(rect.bottom - rect.top).ok()?,
+         );
+-        butterpollo_media_policy::display_policy::picture(display, stream)
++        butterpollo_media_policy::display_policy::picture(display, stream, self.picture_edge)
+             .map(|picture| (stream, picture))
+     }
+     /// A point on the stream as fractions of the display.
