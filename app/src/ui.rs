@@ -51,12 +51,10 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
         let refresh = (|| -> Result<()> {
             let engine = Engine::new()?;
             let (devices, requests) = (engine.devices()?, engine.requests()?);
-            if state.lock().unwrap().addresses.is_empty() {
-                let addresses = engine.addresses().unwrap_or_default();
-                state.lock().unwrap().addresses = addresses;
-            }
+            // Addresses change when a hotspot or another Wi-Fi comes up.
+            let addresses = engine.addresses()?;
             let mut s = state.lock().unwrap();
-            (s.devices, s.requests) = (devices, requests);
+            (s.devices, s.requests, s.addresses) = (devices, requests, addresses);
             Ok(())
         })();
         {
