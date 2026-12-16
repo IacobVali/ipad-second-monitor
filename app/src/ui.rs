@@ -1,5 +1,5 @@
 //! The window.
-use crate::{engine::{Device, Engine, LAPTOP, Request, Result}, install, system, tray};
+use crate::{hotspot, engine::{Device, Engine, LAPTOP, Request, Result}, install, system, tray};
 use eframe::egui::{self, Color32, RichText};
 use std::{
     collections::HashMap,
@@ -34,6 +34,9 @@ struct State {
     devices: Vec<Device>,
     requests: Vec<Request>,
     addresses: Vec<String>,
+    /// Mbps going to each device now.
+    rates: HashMap<String, f64>,
+    hotspot: bool,
     error: String,
 }
 
@@ -47,13 +50,22 @@ enum Action {
 
 /// Does everything that can take time, so the window never freezes.
 fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
+    let mut sent: HashMap<String, (u64, Instant)> = HashMap::new();
     loop {
         let refresh = (|| -> Result<()> {
             let engine = Engine::new()?;
             let (devices, requests) = (engine.devices()?, engine.requests()?);
             // Addresses change when a hotspot or another Wi-Fi comes up.
             let addresses = engine.addresses()?;
+            let (now, hotspot) = (Instant::now(), hotspot::is_on().unwrap_or(false));
             let mut s = state.lock().unwrap();
+            for d in &devices {
+                if let Some((before, at)) = sent.insert(d.id.clone(), (d.sent, now)) {
+                    let mbit = d.sent.saturating_sub(before) as f64 * 8.0 / 1e6;
+                    s.rates.insert(d.id.clone(), mbit / now.duration_since(at).as_secs_f64().max(0.1));
+                }
+            }
+            s.hotspot = hotspot;
             (s.devices, s.requests, s.addresses) = (devices, requests, addresses);
             Ok(())
         })();
@@ -99,6 +111,8 @@ struct App {
     forget: Option<(String, Instant)>,
     sound: String,
     autostart: bool,
+    keep_focus: bool,
+    want_hotspot: bool,
 }
 
 impl App {
@@ -153,6 +167,10 @@ impl App {
                 ui.label(RichText::new(&d.name).strong());
                 ui.colored_label(color, text);
                 ui.label(&d.stream);
+                if d.limit > 0 {
+                    let now = s.rates.get(&d.id).copied().unwrap_or(0.0);
+                    ui.label(format!("{now:.1} Mbps now, limit {}", d.limit));
+                }
                 if d.connected && ui.button("Disconnect").clicked() {
                     self.send(Action::Disconnect(d.id.clone()));
                 }
@@ -239,6 +257,21 @@ impl eframe::App for App {
                     }
                 }
                 ui.horizontal(|ui| {
+                    if ui.checkbox(&mut self.want_hotspot, "Laptop hotspot").clicked() {
+                        system::set_setting("hotspot", if self.want_hotspot { "on" } else { "" });
+                    }
+                    ui.label(match (self.want_hotspot, s.hotspot) {
+                        (_, true) => "On",
+                        (true, false) => "Not on yet. This PC must be online.",
+                        (false, false) => "Off",
+                    });
+                });
+                let mut give_back = !self.keep_focus;
+                if ui.checkbox(&mut give_back, "After a tap, go back to the window I was using").clicked() {
+                    self.keep_focus = !give_back;
+                    system::set_setting("keep-taps-focus", if self.keep_focus { "yes" } else { "" });
+                }
+                ui.horizontal(|ui| {
                     if ui.button("Quit").clicked() {
                         std::process::exit(tray::QUIT);
                     }
@@ -269,6 +302,8 @@ pub fn run() {
             forget: None,
             sound: system::setting("sound"),
             autostart: system::starts_with_windows(),
+            keep_focus: !system::setting("keep-taps-focus").is_empty(),
+            want_hotspot: system::setting("hotspot") == "on",
         }))
     }));
 }

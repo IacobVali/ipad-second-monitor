@@ -1,6 +1,6 @@
 //! The part that stays running: tray icon, engine, sound and cursor. The window is a separate
 //! process, so its memory is free while it is closed.
-use crate::{audio, cursor, engine::{self, Engine}, system, ui};
+use crate::{audio, cursor, display, hotspot, engine::{self, Engine}, system, ui};
 use std::{
     process::{Child, Command},
     sync::atomic::{AtomicBool, Ordering::Relaxed},
@@ -29,8 +29,19 @@ static CONNECTED: AtomicBool = AtomicBool::new(false);
 
 /// Starts the engine, then keeps the sound where the user chose.
 fn worker() {
-    let mut configured = false;
+    let (mut configured, mut hotspot) = (false, false);
+    let mut guard = display::Guard::default();
     loop {
+        // Until it works once, so a PC that comes online later gets its hotspot; then it's the user's.
+        let wanted = system::setting("hotspot") == "on";
+        if wanted && !hotspot {
+            hotspot = hotspot::start().is_ok();
+        } else if !wanted {
+            if hotspot {
+                hotspot::stop();
+            }
+            hotspot = false;
+        }
         if let Ok(engine) = Engine::new() {
             if !configured {
                 engine::start();
@@ -40,6 +51,7 @@ fn worker() {
                 Ok(devices) => {
                     CONNECTED.store(devices.iter().any(|d| d.connected), Relaxed);
                     let _ = engine.route_sound(&devices);
+                    guard.check(devices.iter().filter(|d| d.connected).map(|d| d.id.clone()).collect());
                 }
                 // Stopped or being replaced: start and set it up again.
                 Err(_) => {
@@ -54,6 +66,7 @@ fn worker() {
 }
 
 fn shut_down() {
+    hotspot::stop();
     engine::stop();
     let _ = audio::use_cable(false);
 }

@@ -1,7 +1,9 @@
 #![windows_subsystem = "windows"]
 mod audio;
 mod cursor;
+mod display;
 mod engine;
+mod hotspot;
 mod install;
 mod system;
 mod tray;

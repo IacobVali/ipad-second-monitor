@@ -15,8 +15,12 @@ pub struct Device {
     pub id: String,
     pub name: String,
     pub connected: bool,
-    /// Resolution, refresh rate and bitrate of the running stream.
+    /// Resolution and refresh rate of the running stream.
     pub stream: String,
+    /// Bytes sent since the stream began.
+    pub sent: u64,
+    /// The bitrate set in Moonlight, or this app's lower limit, in Mbps.
+    pub limit: u32,
     muted: bool,
 }
 
@@ -184,6 +188,14 @@ impl Engine {
     }
 }
 
+/// The engine reports only the picture's share. The rest is 20% for repairing Wi-Fi losses,
+/// 500 kbps of overhead and the sound: 96 kbps, or 512 from 15 Mbps up.
+fn whole_bitrate(picture_kbps: u64) -> u32 {
+    let whole = |sound| (picture_kbps + 500 + sound) as f64 / 0.8 / 1000.0;
+    let low = whole(96);
+    (if low < 14.4 { low } else { whole(512) }).round() as u32
+}
+
 fn parse_devices(clients: &Value, sessions: &Value) -> Vec<Device> {
     let sessions = sessions["sessions"].as_array().map_or(&[][..], |s| s);
     let clients = clients["clients"].as_array().map_or(&[][..], |c| c);
@@ -196,9 +208,10 @@ fn parse_devices(clients: &Value, sessions: &Value) -> Vec<Device> {
                 name: c["name"].as_str().unwrap_or_default().into(),
                 connected: c["connected"] == true || session.is_some(),
                 stream: session.map_or_else(String::new, |s| {
-                    format!("{} × {} at {} Hz, {} Mbps", s["width"], s["height"], s["fps"],
-                        s["encoder_bitrate_kbps"].as_u64().unwrap_or(0) / 1000)
+                    format!("{} × {} at {} Hz", s["width"], s["height"], s["fps"])
                 }),
+                sent: session.and_then(|s| s["bytes_sent"].as_u64()).unwrap_or(0),
+                limit: session.and_then(|s| s["encoder_bitrate_kbps"].as_u64()).map_or(0, whole_bitrate),
                 muted: c["audio_muted"] == true,
             }
         })
@@ -216,10 +229,12 @@ mod tests {
             {"uuid": "2", "name": "Tablet", "connected": false},
         ]});
         let sessions = json!({"sessions": [
-            {"uuid": "1", "width": 2360, "height": 1640, "fps": 60, "encoder_bitrate_kbps": 15000},
+            {"uuid": "1", "width": 2360, "height": 1640, "fps": 60, "encoder_bitrate_kbps": 7404, "bytes_sent": 5},
         ]});
         let devices = parse_devices(&clients, &sessions);
-        assert_eq!(devices[0].stream, "2360 × 1640 at 60 Hz, 15 Mbps");
+        assert_eq!(devices[0].stream, "2360 × 1640 at 60 Hz");
+        assert_eq!((devices[0].limit, devices[0].sent), (10, 5));
+        assert_eq!([9004, 10988].map(whole_bitrate), [12, 15]);
         assert!(devices[0].connected && devices[0].muted);
         assert!(!devices[1].connected && !devices[1].muted && devices[1].stream.is_empty());
     }
