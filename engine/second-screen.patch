@@ -281,6 +281,29 @@ index 552618d..ad7377b 100644
      stream.validate()?;
      // A co-op player streams its game window: no display is prepared.
      if launch.nucleus.is_some() {
+diff --git a/rust/host/stream/src/remote_display.rs b/rust/host/stream/src/remote_display.rs
+index f62b3a8..3ccf0ec 100644
+--- a/rust/host/stream/src/remote_display.rs
++++ b/rust/host/stream/src/remote_display.rs
+@@ -15,13 +15,11 @@ use serde_json::{Value, json};
+ use std::collections::BTreeMap;
+ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+ 
+-pub fn layout(h: &Shared) -> Result<Layout> {
+-    let state = h.paired.read().unwrap();
+-    match state.document["root"].get("remote_display_layout") {
+-        Some(Value::String(s)) => Ok(serde_json::from_str(s)?),
+-        Some(value) => Ok(serde_json::from_value(value.clone())?),
+-        None => Ok(Layout::default()),
+-    }
++/// Second Screen: always empty. Windows itself remembers where each device's display goes. The
++/// remembered placements could hang one device's display off another's and so land on the main
++/// screen, which Windows answers by resizing that screen or refusing the device.
++pub fn layout(_: &Shared) -> Result<Layout> {
++    Ok(Layout::default())
+ }
+ fn nodes(h: &Shared) -> Result<Vec<Node>> {
+     let monitors = display::monitors()?;
 diff --git a/rust/host/stream/src/rtsp_server.rs b/rust/host/stream/src/rtsp_server.rs
 index 87c60b7..c4e49cf 100644
 --- a/rust/host/stream/src/rtsp_server.rs

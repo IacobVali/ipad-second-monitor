@@ -1,4 +1,5 @@
-//! Undoes a Duplicate that Windows recalls by itself when a device comes or goes.
+//! Undoes what Windows does to the screens by itself when a device comes or goes:
+//! Duplicate, or the device's size on the main screen.
 use std::time::{Duration, Instant};
 use windows::{
     Win32::{
@@ -22,14 +23,14 @@ pub struct Guard {
 }
 
 impl Guard {
-    /// Whether a duplicate seen now was nobody's choice.
-    fn surprise(&mut self, connected: Vec<String>, duplicate: bool, now: Instant) -> bool {
+    /// Whether a duplicate or a resized main screen seen now was nobody's choice.
+    fn surprise(&mut self, connected: Vec<String>, duplicate: bool, resized: bool, now: Instant) -> bool {
         if connected != self.connected {
             self.connected = connected;
             self.changed = Some(now);
         }
         if self.changed.is_some_and(|at| now.duration_since(at) < CHANGING) {
-            return duplicate && !self.duplicate;
+            return (duplicate || resized) && !self.duplicate;
         }
         self.duplicate = duplicate;
         false
@@ -37,14 +38,20 @@ impl Guard {
 
     pub fn check(&mut self, connected: Vec<String>) {
         let duplicate = is_duplicate();
-        let settled = !self.surprise(connected, duplicate, Instant::now());
-        if !settled {
-            extend();
+        let mode = main_mode(ENUM_CURRENT_SETTINGS);
+        // A size the user picks is also the saved one; a game's own size was there before the change.
+        let resized = [self.main, main_mode(ENUM_REGISTRY_SETTINGS)]
+            .iter()
+            .all(|usual| matches!((usual, &mode), (Some(a), Some(b)) if size(a) != size(b)));
+        if self.surprise(connected, duplicate, resized, Instant::now()) {
+            if duplicate {
+                extend();
+            }
             if let Some(mode) = &self.main {
                 restore_main(mode);
             }
-        } else if !duplicate && let Some(mode) = main_mode() {
-            self.main = Some(mode);
+        } else if !duplicate && mode.is_some() {
+            self.main = mode;
         }
     }
 }
@@ -79,13 +86,17 @@ fn extend() {
 }
 
 /// The main screen's mode: the null name means the main screen.
-fn main_mode() -> Option<DEVMODEW> {
+fn main_mode(which: ENUM_DISPLAY_SETTINGS_MODE) -> Option<DEVMODEW> {
     let mut mode = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
-    unsafe { EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut mode) }.as_bool().then_some(mode)
+    unsafe { EnumDisplaySettingsW(PCWSTR::null(), which, &mut mode) }.as_bool().then_some(mode)
+}
+
+fn size(mode: &DEVMODEW) -> (u32, u32) {
+    (mode.dmPelsWidth, mode.dmPelsHeight)
 }
 
 fn restore_main(mode: &DEVMODEW) {
-    if main_mode().is_some_and(|m| (m.dmPelsWidth, m.dmPelsHeight) != (mode.dmPelsWidth, mode.dmPelsHeight)) {
+    if main_mode(ENUM_CURRENT_SETTINGS).is_some_and(|now| size(&now) != size(mode)) {
         unsafe { ChangeDisplaySettingsExW(PCWSTR::null(), Some(mode), None, CDS_UPDATEREGISTRY, None) };
     }
 }
@@ -99,13 +110,17 @@ mod tests {
         let (mut g, t) = (Guard::default(), Instant::now());
         let tablet = || vec!["tablet".to_owned()];
         let at = |s| t + Duration::from_secs(s);
-        assert!(!g.surprise(tablet(), false, at(0)));
-        assert!(!g.surprise(tablet(), false, at(20)));
+        assert!(!g.surprise(tablet(), false, false, at(0)));
+        assert!(!g.surprise(tablet(), false, false, at(20)));
         // The phone left and Windows switched by itself.
-        assert!(g.surprise(vec![], true, at(30)));
-        assert!(!g.surprise(vec![], false, at(32)));
+        assert!(g.surprise(vec![], true, false, at(30)));
+        assert!(!g.surprise(vec![], false, false, at(32)));
+        // The phone came back and the laptop got the tablet's size; much later a new size is the user's.
+        assert!(g.surprise(tablet(), false, true, at(40)));
+        assert!(!g.surprise(tablet(), false, true, at(56)));
         // Later the user picks Duplicate, and a device coming back keeps it.
-        assert!(!g.surprise(vec![], true, at(60)));
-        assert!(!g.surprise(tablet(), true, at(70)));
+        assert!(!g.surprise(vec![], false, false, at(60)));
+        assert!(!g.surprise(vec![], true, false, at(80)));
+        assert!(!g.surprise(tablet(), true, false, at(90)));
     }
 }

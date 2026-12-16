@@ -115,8 +115,11 @@ pub fn volumes() -> Result<Vec<Volume>> {
                     continue;
                 }
                 let Some(path) = session.GetProcessId().ok().and_then(program) else { continue };
-                // Linux's sound player keeps a session open without playing anything.
-                if path.ends_with(r"\WSL\msrdc.exe") {
+                // Not worth a slider: Linux's silent sound player, the engine, and this app's own test sound.
+                if path.ends_with(r"\WSL\msrdc.exe")
+                    || path.ends_with(r"\butterpollo.exe")
+                    || std::env::current_exe().is_ok_and(|own| own.as_os_str() == path.as_str())
+                {
                     continue;
                 }
                 let volume = session.cast::<ISimpleAudioVolume>()?;
