@@ -15,6 +15,9 @@ windows = { version = "0.101.0", features = ["Foundation_Numerics", "Media_Contr
 windows-core = "0.101"
 windows-registry = "0.101.0"
 
+[build-dependencies]
+winresource = "0.1"
+
 [profile.release]
 opt-level = "s"
 lto = true

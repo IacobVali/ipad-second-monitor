@@ -10,14 +10,14 @@ use std::{
 pub const TITLE: &str = "Second Screen";
 const GREEN: Color32 = Color32::from_rgb(70, 190, 110);
 
-/// Two overlapping screens, drawn here so there is no image file to ship.
+/// Two overlapping screens for the window and the tray; icon.ico is the same picture for the file itself.
 pub fn icon() -> (Vec<u8>, u32) {
     let mut pixels = Vec::new();
     for y in 0..32 {
         for x in 0..32 {
             let front = (13..30).contains(&x) && (13..27).contains(&y);
             let back = (2..24).contains(&x) && (5..20).contains(&y);
-            let color: [u8; 4] = if front { [90, 170, 255, 255] } else if back { [225, 230, 240, 255] } else { [0; 4] };
+            let color: [u8; 4] = if front { [90, 170, 255, 255] } else if back { [130, 145, 175, 255] } else { [0; 4] };
             pixels.extend(color);
         }
     }
