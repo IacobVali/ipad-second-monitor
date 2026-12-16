@@ -16,10 +16,10 @@ const SETUP: Download = Download {
     url: "https://github.com/RamazanKara/Rubylight/releases/download/v7.9.3/rubylight-setup-7.9.3.exe",
     sha256: "31d8069632a1cc2ed6af627d37c5331af93fdbc9b94d217bb70b95a94a1d1cfb",
 };
-/// The same engine, built by .github/workflows/engine.yml with engine/live-mute.patch.
+/// The same engine, built by .github/workflows/engine.yml with engine/second-screen.patch.
 const HOST: Download = Download {
-    url: "https://github.com/IacobVali/ipad-second-monitor/releases/download/engine-7.9.3/butterpollo.exe",
-    sha256: "3abdfdcb8e201bef01265ce45dbf87302469c30a7dfd7a4ee84ce621f586e18f",
+    url: "https://github.com/IacobVali/ipad-second-monitor/releases/download/engine-7.9.3-2/butterpollo.exe",
+    sha256: "fb08766aa2e5e292e2a786e2211ddbfd72c9cd60dd060e3b9d5e29eee720e547",
 };
 /// VB-Audio's own download: its licence doesn't allow passing the file on.
 const CABLE: Download = Download {
