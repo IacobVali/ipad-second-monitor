@@ -31,7 +31,7 @@ fn matches(data: &[u8], sha256: &str) -> bool {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect::<String>() == sha256
 }
 
-fn download(file: &Download) -> Result<Vec<u8>> {
+pub fn get(url: &str, seconds: u64) -> Result<Vec<u8>> {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
@@ -39,20 +39,25 @@ fn download(file: &Download) -> Result<Vec<u8>> {
         .build();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .tls_config(tls)
-        .timeout_global(Some(Duration::from_secs(900)))
+        .timeout_global(Some(Duration::from_secs(seconds)))
         .build()
         .into();
     let mut data = Vec::new();
     agent
-        .get(file.url)
+        .get(url)
         .call()
-        .map_err(|e| format!("Could not download {}: {e}", file.url))?
+        .map_err(|e| format!("Could not download {url}: {e}"))?
         .body_mut()
         .as_reader()
         .read_to_end(&mut data)
         .map_err(|e| format!("Download stopped: {e}"))?;
-    if !matches(&data, file.sha256) {
-        return Err(format!("{} is not the expected file; nothing was run", file.url));
+    Ok(data)
+}
+
+pub fn download(url: &str, sha256: &str) -> Result<Vec<u8>> {
+    let data = get(url, 900)?;
+    if !matches(&data, sha256) {
+        return Err(format!("{url} is not the expected file; nothing was run"));
     }
     Ok(data)
 }
@@ -112,7 +117,7 @@ fn install(password: &Path) -> Result<()> {
     fs::create_dir_all(&work).map_err(text)?;
     if !host().exists() {
         let setup = work.join("engine-setup.exe");
-        fs::write(&setup, download(&SETUP)?).map_err(text)?;
+        fs::write(&setup, download(SETUP.url, SETUP.sha256)?).map_err(text)?;
         let done = Command::new(&setup)
             .args(["--quiet", "--side-by-side", "--no-gamepad-driver", "--no-usbip-driver",
                 "--no-wake-on-lan", "--no-start"])
@@ -123,7 +128,7 @@ fn install(password: &Path) -> Result<()> {
         }
     }
     if !fs::read(host()).is_ok_and(|data| matches(&data, HOST.sha256)) {
-        let data = download(&HOST)?;
+        let data = download(HOST.url, HOST.sha256)?;
         // The app's background process starts a stopped engine again, so stop it at every try.
         let mut result = Ok(());
         for _ in 0..40 {
@@ -147,7 +152,7 @@ fn install(password: &Path) -> Result<()> {
     copy_certificate()?;
     if !cable_ready() {
         let zip = work.join("cable.zip");
-        fs::write(&zip, download(&CABLE)?).map_err(text)?;
+        fs::write(&zip, download(CABLE.url, CABLE.sha256)?).map_err(text)?;
         let (zip, to) = (zip.to_string_lossy(), work.to_string_lossy());
         if hidden("tar.exe", &["-xf", &zip, "-C", &to]) != Some(0) {
             return Err("Could not unpack VB-CABLE".into());

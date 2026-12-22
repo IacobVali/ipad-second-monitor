@@ -1,5 +1,5 @@
 //! The window.
-use crate::{hotspot, engine::{Device, Engine, LAPTOP, Request, Result, Strip}, install, soundtest, system, tray};
+use crate::{hotspot, engine::{Device, Engine, LAPTOP, Request, Result, Strip}, install, soundtest, system, tray, update::{self, Update}};
 use eframe::egui::{self, Color32, RichText};
 use std::{
     collections::HashMap,
@@ -37,11 +37,14 @@ struct State {
     /// Mbps going to each device now.
     rates: HashMap<String, f64>,
     hotspot: bool,
+    update: Option<Update>,
+    updating: bool,
     error: String,
 }
 
 enum Action {
     Install,
+    Update(Update),
     Pair { request: String, pin: String, name: String },
     Disconnect(String),
     Forget(String),
@@ -68,6 +71,7 @@ fn act(action: Action) -> Result<()> {
     let engine = Engine::new()?;
     match action {
         Action::Install => install::request(),
+        Action::Update(update) => update::install(&update),
         Action::Pair { request, pin, name } => engine.pair(&request, &pin, &name),
         Action::Disconnect(id) => engine.disconnect(&id),
         Action::Forget(id) => engine.forget(&id),
@@ -138,6 +142,17 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
                 // Before there is an engine to talk to.
                 let result = install::request();
                 state.lock().unwrap().checked = false;
+                result
+            }
+            // Also before there is an engine.
+            Action::Update(update) => {
+                state.lock().unwrap().updating = true;
+                ctx.request_repaint();
+                let result = update::install(&update);
+                if result.is_ok() {
+                    std::process::exit(tray::UPDATED);
+                }
+                state.lock().unwrap().updating = false;
                 result
             }
             action => act(action),
@@ -408,6 +423,19 @@ impl eframe::App for App {
                 if !s.error.is_empty() {
                     ui.colored_label(Color32::LIGHT_RED, &s.error);
                 }
+                if s.updating {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Downloading the new version…");
+                    });
+                } else if let Some(update) = &s.update {
+                    ui.horizontal(|ui| {
+                        if ui.button(format!("Update to {}", update.version)).clicked() {
+                            self.send(Action::Update(update.clone()));
+                        }
+                        ui.label("Restarts the app. Screens disconnect for a moment.");
+                    });
+                }
                 if !s.checked {
                     ui.spinner();
                 } else if !(s.engine && s.cable) || s.busy {
@@ -454,6 +482,7 @@ impl eframe::App for App {
                     }
                     ui.label("Stops all screens. Closing the window keeps them running.");
                 });
+                ui.weak(format!("Version {}", update::VERSION));
             });
         });
     }
@@ -472,6 +501,15 @@ pub fn run() {
         let (actions, inbox) = channel();
         let (shared, ctx) = (state.clone(), cc.egui_ctx.clone());
         std::thread::spawn(move || work(&shared, &inbox, &ctx));
+        let (shared, ctx) = (state.clone(), cc.egui_ctx.clone());
+        std::thread::spawn(move || {
+            update::clean();
+            // Without internet there is just no button.
+            if let Ok(update) = update::check() {
+                shared.lock().unwrap().update = update;
+                ctx.request_repaint();
+            }
+        });
         Ok(Box::new(App {
             state,
             actions,

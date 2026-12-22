@@ -13,7 +13,7 @@ use tray_icon::{
 };
 use windows::{
     Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM},
+        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM},
         System::Threading::{CreateEventW, SetEvent, WaitForSingleObject},
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
@@ -25,6 +25,8 @@ use windows::{
 
 /// The window's exit code for its Quit button.
 pub const QUIT: i32 = 10;
+/// Its exit code once a new version is in place.
+pub const UPDATED: i32 = 11;
 static CONNECTED: AtomicBool = AtomicBool::new(false);
 
 /// Starts the engine, then keeps the sound where the user chose.
@@ -141,7 +143,7 @@ pub fn run(show: bool) {
     std::thread::spawn(worker);
     std::thread::spawn(controls);
 
-    let (mut window, mut hook) = (None, None);
+    let (mut window, mut hook, mut updated) = (None, None, false);
     if show {
         open(&mut window);
     }
@@ -173,9 +175,10 @@ pub fn run(show: bool) {
         }
         if let Some(Ok(Some(status))) = window.as_mut().map(|c| c.try_wait()) {
             quit |= status.code() == Some(QUIT);
+            updated = status.code() == Some(UPDATED);
             window = None;
         }
-        if quit {
+        if quit || updated {
             break;
         }
     }
@@ -183,4 +186,9 @@ pub fn run(show: bool) {
         let _ = window.kill();
     }
     shut_down();
+    if updated {
+        // The new app takes over only when this one no longer counts as running.
+        let _ = unsafe { CloseHandle(wake) };
+        let _ = std::env::current_exe().and_then(|exe| Command::new(exe).spawn());
+    }
 }

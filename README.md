@@ -27,8 +27,9 @@ sound on the device you pick. Free and open source.
 3. Click **Install what's missing** and say yes to Windows. This installs the streaming engine and VB-CABLE.
 4. If it still says VB-CABLE is missing, restart Windows.
 
-**Updating from an older version:** click **Quit** in the old one, replace `SecondScreen.exe`, open it and click
-**Install what's missing**. Your devices stay paired.
+**Updating:** open the window and click **Update to …** when it shows, then **Install what's missing** if it asks. Your
+devices stay paired. Versions before 0.2.3 don't have this button: click **Quit**, replace `SecondScreen.exe` and open it.
+To find a new version, the app asks GitHub each time you open its window.
 
 ## Add a device
 
@@ -78,7 +79,8 @@ The app manages [Rubylight](https://github.com/RamazanKara/Rubylight), a Moonlig
 signed virtual display driver. The app installs the official release, then replaces its main program with one
 [built here](.github/workflows/engine.yml) from the same source plus [one patch](engine/second-screen.patch) for the
 controls and the sound ([what it changes](engine/README.md)). Sound goes through [VB-CABLE](https://vb-audio.com/Cable/) (donationware), downloaded from
-VB-Audio. Every download is checked against a fixed checksum before it runs.
+VB-Audio. Each of these downloads is checked against a fixed checksum before it runs; an update of the app itself is
+checked against the checksum GitHub lists for it.
 
 Build the app with `cargo build --release` in [`app`](app).
 
