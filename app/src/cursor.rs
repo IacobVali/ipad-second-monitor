@@ -239,7 +239,7 @@ fn under(at: Pos) -> Option<isize> {
         }
         let mut part = HTCLIENT as usize;
         // Windows waits 300 ms for a hook; past that the press would land at the mouse.
-        SendMessageTimeoutW(window, WM_NCHITTEST, WPARAM(0), both(at), SMTO_ABORTIFHUNG, 50, Some(&mut part));
+        SendMessageTimeoutW(window, WM_NCHITTEST, WPARAM(0), both(at), SMTO_ABORTIFHUNG | SMTO_BLOCK, 50, Some(&mut part));
         let takes = part == HTCLIENT as usize && PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0)).is_ok();
         takes.then_some(window.0 as isize)
     }
