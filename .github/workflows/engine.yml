@@ -74,6 +74,8 @@ jobs:
           rustup toolchain install 1.98.1-x86_64-pc-windows-gnu --profile minimal
           cargo +1.98.1-x86_64-pc-windows-gnu build -p butterpollo --bin butterpollo --release --locked
           if ($LASTEXITCODE) { exit 1 }
+          cargo +1.98.1-x86_64-pc-windows-gnu test -p butterpollo-win-graphics --lib --release --locked blank
+          if ($LASTEXITCODE) { exit 1 }
           Get-FileHash "$env:CARGO_TARGET_DIR\release\butterpollo.exe" | Format-List
       - uses: actions/upload-artifact@v4
         with:

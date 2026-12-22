@@ -10,6 +10,9 @@ pub const PORT: u16 = 48589;
 /// Where the sound goes when it stays on this PC.
 pub const LAPTOP: &str = "";
 
+/// What the engine reports as the monitor of a device that shows only the controls: it has none.
+const NO_MONITOR: (u32, u32) = (800, 600);
+
 /// How "Display + Controls" looks on a device, from the next time it opens.
 #[derive(Clone, PartialEq)]
 pub struct Strip {
@@ -44,6 +47,13 @@ pub struct Device {
     pub monitor: (u32, u32),
     pub strip: Strip,
     muted: bool,
+}
+
+impl Device {
+    /// Whether it is an extra screen now. One with only the controls changes nothing on the PC.
+    pub fn is_screen(&self) -> bool {
+        self.connected && ![(0, 0), NO_MONITOR].contains(&self.monitor)
+    }
 }
 
 /// A running screen with controls on it.
@@ -260,7 +270,7 @@ impl Engine {
         self.send("POST", "clients/unpair", json!({"uuid": id}))
     }
 
-    /// Gives the sound to the chosen device, or to this PC while that device is away.
+    /// Gives the sound to the chosen device, or to this PC while that device is no screen.
     pub fn route_sound(&self, devices: &[Device]) -> Result<()> {
         let target = system::setting("sound");
         for device in devices {
@@ -269,7 +279,7 @@ impl Engine {
                 self.send("POST", "clients/update", json!({"uuid": device.id, "audio_muted": muted}))?;
             }
         }
-        audio::use_cable(devices.iter().any(|d| d.connected && d.id == target))
+        audio::use_cable(devices.iter().any(|d| d.is_screen() && d.id == target))
             .map_err(|e| e.message())
     }
 }
@@ -357,9 +367,12 @@ mod tests {
         let clients = json!({"clients": [
             {"uuid": "1", "name": "Tablet", "connected": true, "audio_muted": true},
             {"uuid": "2", "name": "Tablet", "connected": false},
+            {"uuid": "3", "name": "Phone", "connected": true},
         ]});
         let sessions = json!({"sessions": [
-            {"uuid": "1", "width": 2360, "height": 1640, "fps": 60, "encoder_bitrate_kbps": 7404, "bytes_sent": 5},
+            {"uuid": "1", "width": 2360, "height": 1640, "fps": 60, "encoder_bitrate_kbps": 7404, "bytes_sent": 5,
+             "display_width": 2360, "display_height": 1440},
+            {"uuid": "3", "width": 2556, "height": 1179, "fps": 60, "display_width": 800, "display_height": 600},
         ]});
         let devices = parse_devices(&clients, &sessions);
         assert_eq!(devices[0].stream, "2360 × 1640 at 60 Hz");
@@ -369,6 +382,7 @@ mod tests {
             assert_eq!(whole_bitrate(picture_bitrate(mbps).into()), mbps);
         }
         assert!(devices[0].connected && devices[0].muted);
+        assert_eq!([0, 1, 2].map(|i: usize| devices[i].is_screen()), [true, false, false]);
         assert!(!devices[1].connected && !devices[1].muted && devices[1].stream.is_empty());
     }
 

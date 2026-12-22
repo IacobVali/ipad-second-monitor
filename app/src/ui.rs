@@ -190,7 +190,7 @@ impl App {
         ui.heading("Sound plays on");
         let mut options = vec![(LAPTOP.to_owned(), "This PC".to_owned())];
         options.extend(s.devices.iter().map(|d| {
-            (d.id.clone(), if d.connected { d.name.clone() } else { format!("{} (when connected)", d.name) })
+            (d.id.clone(), if d.is_screen() { d.name.clone() } else { format!("{} (when it is a display)", d.name) })
         }));
         for (id, name) in options {
             if ui.radio_value(&mut self.sound, id, name).clicked() {
@@ -328,7 +328,7 @@ impl App {
                 }
             });
             ui.horizontal(|ui| {
-                if d.connected && d.limit > 0 && self.test.is_none() && ui.button("Test sound").clicked() {
+                if d.is_screen() && d.limit > 0 && self.test.is_none() && ui.button("Test sound").clicked() {
                     self.start_test(d);
                 }
                 if let Some(saved) = d.saved {

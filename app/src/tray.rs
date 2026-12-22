@@ -51,7 +51,7 @@ fn worker() {
                 Ok(devices) => {
                     CONNECTED.store(devices.iter().any(|d| d.connected), Relaxed);
                     let _ = engine.route_sound(&devices);
-                    guard.check(devices.iter().filter(|d| d.connected).map(|d| d.id.clone()).collect());
+                    guard.check(devices.iter().filter(|d| d.is_screen()).map(|d| d.id.clone()).collect());
                 }
                 // Stopped or being replaced: start and set it up again.
                 Err(_) => {

@@ -270,17 +270,21 @@ index f6490c9..4d68e72 100644
              launch.options.insert(
                  butterpollo_session::multiclient::LAUNCH_OPTION.into(),
 diff --git a/rust/host/stream/src/nvhttp/launch_steps.rs b/rust/host/stream/src/nvhttp/launch_steps.rs
-index 552618d..ad7377b 100644
+index 552618d..00ba190 100644
 --- a/rust/host/stream/src/nvhttp/launch_steps.rs
 +++ b/rust/host/stream/src/nvhttp/launch_steps.rs
-@@ -587,6 +587,7 @@ pub(super) fn prepare_launch_display(
+@@ -587,7 +587,11 @@ pub(super) fn prepare_launch_display(
      // The display keeps the mode the launch asked for; the host's cap shrinks
      // only the picture the encoder codes.
      crate::stream::cap_stream_resolution(&mut stream, &config, &launch.warnings);
 +    crate::strip::shape(&mut stream, launch);
      stream.validate()?;
++    if let Some(prepared) = crate::strip::prepare(h, launch, &stream, &config) {
++        return prepared;
++    }
      // A co-op player streams its game window: no display is prepared.
      if launch.nucleus.is_some() {
+         return crate::nucleus::prepare(h, launch, &stream, &config, crate::nucleus::WINDOW_WAIT);
 diff --git a/rust/host/stream/src/remote_display.rs b/rust/host/stream/src/remote_display.rs
 index f62b3a8..3ccf0ec 100644
 --- a/rust/host/stream/src/remote_display.rs
@@ -453,26 +457,45 @@ index 805794a..a74956c 100644
              inject_max: Duration::ZERO,
              denied: 0,
              steam_attributes_refused: false,
+diff --git a/rust/host/stream/src/stream/video/setup.rs b/rust/host/stream/src/stream/video/setup.rs
+index de29dc8..08f41f8 100644
+--- a/rust/host/stream/src/stream/video/setup.rs
++++ b/rust/host/stream/src/stream/video/setup.rs
+@@ -198,11 +198,14 @@ impl SessionThread<'_> {
+         };
+         let stream_preparation = stream_preparation.insert(match initial {
+             Some(Ok(prepared)) => prepared,
+-            previous => {
++            previous => 'prepare: {
+                 if previous.is_some() {
+                     tracing::info!(client = %s.launch.client.name, width = s.config.width, height = s.config.height, fps_millihz = s.config.fps_millihz(), hdr = s.config.hdr, "negotiated mode differs from launch; preparing display again");
+                 }
+                 drop(previous);
++                if let Some(prepared) = crate::strip::prepare(&h, &s.launch, &s.config, &c) {
++                    break 'prepare prepared?;
++                }
+                 let previous = h.app_display.lock().unwrap().remove(&s.launch.client.uuid);
+                 drop(previous);
+                 match s.launch.nucleus {
 diff --git a/rust/host/stream/src/strip.rs b/rust/host/stream/src/strip.rs
 new file mode 100644
-index 0000000..173b6ca
+index 0000000..297fd30
 --- /dev/null
 +++ b/rust/host/stream/src/strip.rs
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,420 @@
 +//! Second Screen's music and volume strip. The Second Screen app draws it and acts on its taps;
 +//! this places it in the stream, keeps the Windows monitor out of its way and holds its taps
 +//! back from Windows. Its picture travels as the couch menu's panel, which these streams lack.
 +use crate::state::{Launch, Session, Shared};
 +use anyhow::{Context, Result, ensure};
 +use butterpollo_input_policy::{couch_menu, input::Input};
++use butterpollo_win_graphics::capture::{BLANK, BLANK_SIZE};
 +use serde_json::{Value, json};
 +use std::collections::{BTreeMap, VecDeque};
 +use std::sync::{Arc, Mutex, PoisonError};
 +
 +/// The launch option naming the chosen screen. Only the host sets it.
 +pub const SCREEN: &str = "secondScreen";
-+/// The Windows monitor behind a controls-only screen, which nobody sees.
-+const HIDDEN_MONITOR: (u32, u32) = (800, 600);
 +/// How far from its edge a tap brings back a hidden strip.
 +const EDGE_ZONE: u32 = 32;
 +const MAX_TAPS: usize = 256;
@@ -517,12 +540,30 @@ index 0000000..173b6ca
 +pub fn shape(stream: &mut butterpollo_media_policy::rtsp::Negotiated, launch: &Launch) {
 +    let Some(strip) = layout(launch, stream.height) else { return };
 +    if strip.all {
-+        (stream.display_width, stream.display_height) = HIDDEN_MONITOR;
++        (stream.display_width, stream.display_height) = BLANK_SIZE;
 +    } else if !strip.hide {
 +        (stream.display_width, stream.display_height) =
 +            (stream.width, stream.height - strip.height);
 +        stream.picture_edge = if strip.top { 2 } else { 1 };
 +    }
++}
++
++/// A controls-only screen needs no Windows monitor: a blank picture stands in for one.
++pub fn prepare(
++    h: &Shared,
++    launch: &Launch,
++    stream: &butterpollo_media_policy::rtsp::Negotiated,
++    config: &butterpollo_config::config::Config,
++) -> Option<Result<crate::display_session::StreamPreparation>> {
++    layout(launch, stream.height).filter(|strip| strip.all)?;
++    Some(crate::display_session::Ready::window(
++        h,
++        stream,
++        config,
++        BLANK.into(),
++        Box::new(|| Ok(BLANK.into())),
++        launch.warnings.clone(),
++    ))
 +}
 +
 +/// Whether this launch needs another monitor than the one `client` still has.
@@ -1430,6 +1471,185 @@ index e1d29e4..163c9a3 100644
      p = at / scale - 0.5;
      footprint = 1 / scale;
      return all(at >= 0) && all(at < size);
+diff --git a/rust/windows/graphics/src/capture.rs b/rust/windows/graphics/src/capture.rs
+index 416fc92..583900b 100644
+--- a/rust/windows/graphics/src/capture.rs
++++ b/rust/windows/graphics/src/capture.rs
+@@ -36,6 +36,7 @@ use windows::{
+ mod adapters;
+ mod amd_direct;
+ mod app_window;
++mod blank;
+ mod bridge;
+ mod device;
+ mod duplication;
+@@ -67,6 +68,7 @@ pub(crate) use app_window::client_box;
+ pub use app_window::{
+     app_window_target, app_windows, foreground_window, target_rect as window_target_rect,
+ };
++pub use blank::{BLANK, BLANK_SIZE};
+ pub use bridge::START_TIMEOUT as WGC_START_TIMEOUT;
+ pub use bridge::run_worker_with as run_wgc_worker_with;
+ pub use device::Device;
+@@ -112,6 +114,8 @@ pub enum Capture {
+     /// AMD Direct Capture: the Radeon driver's presented surface, which
+     /// AMD Fluid Motion Frames' generated frames reach.
+     AmdDirect(Box<amd_direct::Session>),
++    /// No display at all: see [`BLANK`].
++    Blank(Box<blank::Blank>),
+     /// Holds no device: the place of a lost capture while a new one is made.
+     Closed,
+ }
+@@ -226,6 +230,7 @@ impl Capture {
+             Self::Dxgi(_) => "ddx",
+             Self::IddPush(_) => "idd-push",
+             Self::AmdDirect(_) => "amd",
++            Self::Blank(_) => "blank",
+             Self::Closed => "closed",
+         }
+     }
+@@ -251,6 +256,7 @@ impl Capture {
+             Self::Wgc(wgc) => wgc.frame_signal(),
+             Self::WgcWorker(worker) => Some(worker.frame_signal()),
+             Self::IddPush(session) => Some(session.frame_signal()),
++            Self::Blank(blank) => Some(&blank.signal),
+             _ => None,
+         }
+     }
+@@ -269,6 +275,7 @@ impl Capture {
+                 notification_wait_interval(idle, worker.pending_frame(), poll)
+             }
+             Self::IddPush(session) => event_driven_wait_interval(session.pending_frame(), poll),
++            Self::Blank(_) => event_driven_wait_interval(false, poll),
+             _ => poll,
+         }
+     }
+@@ -316,6 +323,9 @@ impl Capture {
+         warnings.clear("capture_helper_compute");
+         warnings.clear("capture_adapter");
+         warnings.clear("capture_idd_push");
++        if name == BLANK {
++            return Ok(Self::Blank(Box::new(blank::Blank::open(config)?)));
++        }
+         // A game window opens with WGC or fails: no frame push, no Desktop
+         // Duplication of the display it is not on.
+         if WindowTarget::parse(name)?.is_some() {
+@@ -548,6 +558,7 @@ impl Capture {
+             Self::Dxgi(d) => d.next(Duration::from_millis(1)),
+             Self::IddPush(s) => s.next_frame(),
+             Self::AmdDirect(s) => s.next_frame(),
++            Self::Blank(_) => bail!("the blank picture stays on the GPU"),
+             Self::Closed => bail!("capture is closed"),
+         }
+     }
+@@ -564,6 +575,7 @@ impl Capture {
+             Self::Dxgi(d) => d.next_gpu(origin),
+             Self::IddPush(s) => s.next_gpu(origin),
+             Self::AmdDirect(s) => s.next_gpu(origin),
++            Self::Blank(b) => Ok(b.next_gpu(origin)),
+             Self::Closed => bail!("capture is closed"),
+         };
+         result.map_err(|error| match self.device_removed() {
+@@ -578,6 +590,7 @@ impl Capture {
+             Self::Dxgi(d) => &d.gpu,
+             Self::IddPush(s) => &s.gpu,
+             Self::AmdDirect(s) => &s.gpu,
++            Self::Blank(b) => &b.gpu,
+             Self::Closed => return None,
+         };
+         crate::device_loss::DeviceLost::d3d11(&gpu.device)
+diff --git a/rust/windows/graphics/src/capture/adapters.rs b/rust/windows/graphics/src/capture/adapters.rs
+index b6bbd9a..d8c9234 100644
+--- a/rust/windows/graphics/src/capture/adapters.rs
++++ b/rust/windows/graphics/src/capture/adapters.rs
+@@ -98,7 +98,8 @@ pub(super) fn select_display<'a>(
+ /// a missing display or a malformed target is the capture's to report, never
+ /// a reason to show the primary display in the window's place.
+ pub fn display_present(name: &str) -> bool {
+-    name.starts_with(window::PREFIX)
++    name == super::BLANK
++        || name.starts_with(window::PREFIX)
+         || displays().is_ok_and(|choices| select_display(&choices, name).is_ok_and(|d| d.is_some()))
+ }
+ /// Refuses a window target whose window closed or is minimised (no frames
+diff --git a/rust/windows/graphics/src/capture/blank.rs b/rust/windows/graphics/src/capture/blank.rs
+new file mode 100644
+index 0000000..0e909e4
+--- /dev/null
++++ b/rust/windows/graphics/src/capture/blank.rs
+@@ -0,0 +1,72 @@
++//! Second Screen's controls-only screen: one black picture in place of a display, so the
++//! stream needs no Windows monitor. The controls are drawn over it like any overlay.
++use super::{Device, GpuImage, Image, Pixel, stream_adapter};
++use crate::timing::Signal;
++use anyhow::Result;
++use std::{sync::Arc, time::Instant};
++
++/// The capture target that names no display.
++pub const BLANK: &str = "second-screen-blank";
++/// Also the size the Second Screen app knows a controls-only stream by.
++pub const BLANK_SIZE: (u32, u32) = (800, 600);
++
++pub struct Blank {
++    pub(super) gpu: Device,
++    /// Handed over once: it never changes.
++    picture: Option<GpuImage>,
++    /// Never set; lets the capture loop sleep instead of polling.
++    pub(super) signal: Signal,
++}
++
++impl Blank {
++    pub(super) fn open(config: &butterpollo_config::config::Config) -> Result<Self> {
++        let (adapter, pnp_id) = stream_adapter(
++            Some(""),
++            config.get("adapter_name", ""),
++            config.get("adapter_pnp_id", ""),
++        );
++        // The main display only picks the GPU.
++        Self::on(Device::for_display("", &adapter, &pnp_id)?)
++    }
++
++    pub(super) fn on(gpu: Device) -> Result<Self> {
++        let (width, height) = BLANK_SIZE;
++        let stride = width as usize * 4;
++        let black = Image {
++            width,
++            height,
++            stride,
++            bytes: [0, 0, 0, 255].repeat((width * height) as usize),
++            pixel: Pixel::Bgra8,
++            captured: Instant::now(),
++        };
++        let picture = GpuImage::upload(&gpu, &black)?;
++        // SAFETY: the context is this device's live immediate context.
++        unsafe { gpu.context.Flush() };
++        Ok(Self { gpu, picture: Some(picture), signal: Signal::new()? })
++    }
++
++    pub(super) fn next_gpu(&mut self, origin: u64) -> Option<Arc<GpuImage>> {
++        self.picture.take().map(|mut picture| {
++            let now = Instant::now();
++            (picture.captured, picture.detected) = (now, now);
++            (picture.acquired, picture.published) = (now, now);
++            picture.origin = origin;
++            Arc::new(picture)
++        })
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn the_blank_picture_comes_once_and_needs_no_display() {
++        assert!(super::super::display_present(BLANK));
++        let mut blank = Blank::on(Device::warp_for_test().unwrap()).unwrap();
++        let picture = blank.next_gpu(7).unwrap();
++        assert_eq!((picture.width, picture.height, picture.origin), (800, 600, 7));
++        assert!(blank.next_gpu(8).is_none());
++    }
++}
 diff --git a/rust/windows/graphics/src/compute/pipeline.rs b/rust/windows/graphics/src/compute/pipeline.rs
 index 4436747..2a54c6f 100644
 --- a/rust/windows/graphics/src/compute/pipeline.rs

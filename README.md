@@ -37,7 +37,7 @@ sound on the device you pick. Free and open source.
 | Screen | What you get |
 |---|---|
 | **Second Display** | An extra Windows monitor |
-| **Controls** | Only the music and volume controls |
+| **Controls** | Only the music and volume controls: no extra monitor, and the PC's sound stays where it is |
 | **Display + Controls** | A monitor with the controls below or above it |
 
 **Display + Controls settings** under the device sets the controls' size and place, and can hide them until you tap that
