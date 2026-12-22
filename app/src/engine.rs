@@ -46,6 +46,8 @@ pub struct Device {
     /// The Windows monitor's size.
     pub monitor: (u32, u32),
     pub strip: Strip,
+    /// Taps on its Windows monitor do nothing.
+    pub taps_off: bool,
     muted: bool,
 }
 
@@ -266,6 +268,11 @@ impl Engine {
         }))
     }
 
+    /// Works at once, also on a running screen.
+    pub fn save_taps(&self, id: &str, off: bool) -> Result<()> {
+        self.send("POST", "clients/update", json!({"uuid": id, "taps_off": off}))
+    }
+
     pub fn forget(&self, id: &str) -> Result<()> {
         self.send("POST", "clients/unpair", json!({"uuid": id}))
     }
@@ -352,6 +359,7 @@ fn parse_devices(clients: &Value, sessions: &Value) -> Vec<Device> {
                     top: c["strip_top"] == true,
                     hide: c["strip_hide"] == true,
                 },
+                taps_off: c["taps_off"] == true,
                 muted: c["audio_muted"] == true,
             }
         })
@@ -365,7 +373,7 @@ mod tests {
     #[test]
     fn a_stream_is_shown_on_its_own_device() {
         let clients = json!({"clients": [
-            {"uuid": "1", "name": "Tablet", "connected": true, "audio_muted": true},
+            {"uuid": "1", "name": "Tablet", "connected": true, "audio_muted": true, "taps_off": true},
             {"uuid": "2", "name": "Tablet", "connected": false},
             {"uuid": "3", "name": "Phone", "connected": true},
         ]});
@@ -381,7 +389,7 @@ mod tests {
         for mbps in [5, 8, 10, 12, 15] {
             assert_eq!(whole_bitrate(picture_bitrate(mbps).into()), mbps);
         }
-        assert!(devices[0].connected && devices[0].muted);
+        assert!(devices[0].connected && devices[0].muted && devices[0].taps_off && !devices[1].taps_off);
         assert_eq!([0, 1, 2].map(|i: usize| devices[i].is_screen()), [true, false, false]);
         assert!(!devices[1].connected && !devices[1].muted && devices[1].stream.is_empty());
     }

@@ -7,7 +7,8 @@ sound on the device you pick. Free and open source.
 - **Sound where you want it.** This PC, the tablet or the phone (and the headphones paired with it). Switch any time.
 - **Music and volume controls.** Album cover, previous / play / next, and a volume slider for each program and the PC, on
   their own or beside the monitor. Tap a slider's icon to mute it.
-- **Taps don't steal your cursor.** After a tap on the tablet, the mouse and the window you were using come back.
+- **Taps don't steal your mouse.** A tap on the tablet works like a finger on a touchscreen, and the window you were using
+  comes back after it. A few older programs still borrow the mouse until the finger lifts. A switch per device turns taps off.
 - **Laptop hotspot** from the app, for places where the Wi-Fi blocks devices from each other.
 - **Nothing runs unless the app does.** Quit stops everything. Starting with Windows is optional and off by default.
 

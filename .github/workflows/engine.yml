@@ -76,6 +76,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           cargo +1.98.1-x86_64-pc-windows-gnu test -p butterpollo-win-graphics --lib --release --locked blank
           if ($LASTEXITCODE) { exit 1 }
+          cargo +1.98.1-x86_64-pc-windows-gnu test -p butterpollo-stream --lib --release --locked strip::
+          if ($LASTEXITCODE) { exit 1 }
           Get-FileHash "$env:CARGO_TARGET_DIR\release\butterpollo.exe" | Format-List
       - uses: actions/upload-artifact@v4
         with:

@@ -47,6 +47,8 @@ enum Action {
     Forget(String),
     Sound,
     Strip(String, Strip),
+    /// Whether taps on this device's monitor do nothing.
+    Taps(String, bool),
     Try { device: Box<Device>, mbps: u32 },
     /// Ends the sound test, with the bitrate to keep or none to change nothing.
     Tried { id: String, keep: Option<u32> },
@@ -85,6 +87,7 @@ fn act(action: Action) -> Result<()> {
             }
             Ok(())
         }
+        Action::Taps(id, off) => engine.save_taps(&id, off),
         Action::NoLimit(id) => engine.save_bitrate(&id, None),
     }
 }
@@ -154,6 +157,8 @@ struct App {
     want_hotspot: bool,
     /// The controls' settings being changed, by device.
     strips: HashMap<String, Strip>,
+    /// The taps switch as last clicked, by device.
+    taps: HashMap<String, bool>,
     test: Option<Test>,
     /// The device whose sound stayed robotic at the lowest bitrate.
     advice: Option<Device>,
@@ -338,6 +343,13 @@ impl App {
                     }
                 }
             });
+            // Shows a click at once, before the engine has answered.
+            let off = self.taps.get(&d.id).copied().unwrap_or(d.taps_off);
+            let mut on = !off;
+            if ui.checkbox(&mut on, "Taps work on its display, like a finger on a touchscreen").clicked() {
+                self.taps.insert(d.id.clone(), !on);
+                self.send(Action::Taps(d.id.clone(), !on));
+            }
             self.strip(ui, d);
         }
     }
@@ -470,6 +482,7 @@ pub fn run() {
             keep_focus: !system::setting("keep-taps-focus").is_empty(),
             want_hotspot: system::setting("hotspot") == "on",
             strips: HashMap::new(),
+            taps: HashMap::new(),
             test: None,
             advice: None,
         }))

@@ -163,6 +163,13 @@ impl Strips {
     /// Waits up to a second for taps and answers them.
     pub fn serve(&mut self, engine: &Engine) -> crate::engine::Result<()> {
         let (screens, taps) = engine.strip_wait()?;
+        for tap in &taps {
+            match tap.kind.as_str() {
+                "finger-down" => crate::cursor::finger(true),
+                "finger-up" => crate::cursor::finger(false),
+                _ => {}
+            }
+        }
         self.views.retain(|id, _| screens.iter().any(|s| s.id == *id));
         if screens.is_empty() {
             // The drawing libraries take memory; nobody needs them now.

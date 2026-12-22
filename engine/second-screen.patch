@@ -418,7 +418,7 @@ index ca94c60..20ee8b6 100644
          .follow_at(s, h.config_version.load(Ordering::Acquire), || {
              effective_config(h, &s.launch)
 diff --git a/rust/host/stream/src/stream/control/input.rs b/rust/host/stream/src/stream/control/input.rs
-index 98fa28c..03e11c9 100644
+index 98fa28c..df3e97a 100644
 --- a/rust/host/stream/src/stream/control/input.rs
 +++ b/rust/host/stream/src/stream/control/input.rs
 @@ -248,6 +248,7 @@ pub(super) fn ensure_input_ready(
@@ -433,7 +433,7 @@ index 98fa28c..03e11c9 100644
      monitor_switches: &std::sync::mpsc::SyncSender<(Arc<Session>, u8)>,
      received: Option<Instant>,
  ) {
-+    p.strip.take(s, &mut p.inputs);
++    p.strip.take(h, s, &mut p.inputs);
      p.pads_wait.hold(&mut p.inputs);
      let measured = !p.inputs.is_empty() && (p.injector.is_some() || p.coop.is_some());
      // Nor the couch menu, which the PC's display would show.
@@ -479,10 +479,10 @@ index de29dc8..08f41f8 100644
                  match s.launch.nucleus {
 diff --git a/rust/host/stream/src/strip.rs b/rust/host/stream/src/strip.rs
 new file mode 100644
-index 0000000..297fd30
+index 0000000..f5ef0b6
 --- /dev/null
 +++ b/rust/host/stream/src/strip.rs
-@@ -0,0 +1,420 @@
+@@ -0,0 +1,587 @@
 +//! Second Screen's music and volume strip. The Second Screen app draws it and acts on its taps;
 +//! this places it in the stream, keeps the Windows monitor out of its way and holds its taps
 +//! back from Windows. Its picture travels as the couch menu's panel, which these streams lack.
@@ -493,6 +493,7 @@ index 0000000..297fd30
 +use serde_json::{Value, json};
 +use std::collections::{BTreeMap, VecDeque};
 +use std::sync::{Arc, Mutex, PoisonError};
++use std::time::{Duration, Instant};
 +
 +/// The launch option naming the chosen screen. Only the host sets it.
 +pub const SCREEN: &str = "secondScreen";
@@ -566,6 +567,13 @@ index 0000000..297fd30
 +    ))
 +}
 +
++/// The device's `taps_off` setting, as it is now.
++fn taps_off(h: &Shared, uuid: &str) -> bool {
++    let paired = h.paired.read().unwrap_or_else(PoisonError::into_inner);
++    let client = paired.clients.iter().find(|client| client.uuid == uuid);
++    client.is_some_and(|client| client.extra.get("taps_off") == Some(&Value::Bool(true)))
++}
++
 +/// Whether this launch needs another monitor than the one `client` still has.
 +pub fn changed(
 +    client: &butterpollo_session::state::Client,
@@ -595,7 +603,8 @@ index 0000000..297fd30
 +#[derive(Clone, Debug, PartialEq)]
 +struct Tap {
 +    stream: String,
-+    /// `down`, `move`, `up`, `scroll`, `show` (the hidden strip's edge) or `outside`.
++    /// `down`, `move`, `up`, `scroll`, `show` (the hidden strip's edge) or `outside`; and
++    /// `finger-down` and `finger-up` around a touch on the Windows picture.
 +    kind: &'static str,
 +    /// Mouse button or finger.
 +    id: u32,
@@ -614,21 +623,47 @@ index 0000000..297fd30
 +    fingers: Vec<u32>,
 +    /// Mouse buttons that went down on the Windows picture.
 +    outside: Vec<u8>,
++    /// The device last moved a pointer to a place, not a trackpad's by a distance.
++    pointing: bool,
++    contact: Option<Contact>,
 +}
++/// A tap on the Windows picture, which Moonlight sends as a mouse click.
++struct Contact {
++    start: (f32, f32),
++    since: Instant,
++    still: bool,
++    /// Moonlight lets the left button go after [`LONG_PRESS`] to press the right one.
++    waits: bool,
++}
++/// Just under Moonlight's 650 ms.
++const LONG_PRESS: Duration = Duration::from_millis(600);
++/// How far a finger may slip, as Moonlight allows, and still press long.
++const SLIP: f32 = 0.01;
++/// The clicking finger among the touches.
++const CLICK: u32 = u32::MAX - 1;
 +/// The pen among the fingers.
 +const PEN: u32 = u32::MAX;
 +
 +impl Pointer {
-+    /// Takes what belongs to the strip out of `inputs`.
-+    pub fn take(&mut self, s: &Session, inputs: &mut Vec<Input>) {
++    /// Takes what belongs to the strip out of `inputs`,
++    /// and turns clicks on the Windows picture into touches, which leave the PC's mouse alone.
++    pub fn take(&mut self, h: &Shared, s: &Session, inputs: &mut Vec<Input>) {
 +        if inputs.is_empty() || !s.launch.options.contains_key(SCREEN) {
 +            return;
 +        }
 +        let mode = s.stream_mode();
-+        let Some(strip) = layout(&s.launch, mode.height) else { return };
 +        let shown = couch_menu::Shared::is_open(s.couch_menu.load());
 +        let mut taps = Vec::new();
-+        inputs.retain(|event| !self.claims(event, (mode.width, mode.height), strip, shown, &mut taps));
++        if let Some(strip) = layout(&s.launch, mode.height) {
++            let size = (mode.width, mode.height);
++            inputs.retain(|event| !self.claims(event, size, strip, shown, &mut taps));
++        }
++        let off = taps_off(h, &s.launch.client.uuid);
++        let mut passed = Vec::with_capacity(inputs.len());
++        for event in inputs.drain(..) {
++            self.touch(event, off, Instant::now(), &mut taps, &mut passed);
++        }
++        *inputs = passed;
 +        if taps.is_empty() {
 +            return;
 +        }
@@ -646,6 +681,103 @@ index 0000000..297fd30
 +        }
 +        drop(queue);
 +        BELL.notify_one();
++    }
++
++    /// Passes `event` on to Windows: a click as a finger, nothing of the kind when taps are off.
++    fn touch(
++        &mut self,
++        event: Input,
++        off: bool,
++        now: Instant,
++        taps: &mut Vec<(&'static str, u32, i32, i32)>,
++        out: &mut Vec<Input>,
++    ) {
++        let finger = |event: u8, (x, y): (f32, f32)| Input::Touch {
++            event,
++            id: CLICK,
++            x,
++            y,
++            pressure: 0.,
++            major: 0.,
++            minor: 0.,
++            rotation: u16::MAX,
++        };
++        const LEFT: u8 = 1;
++        const RIGHT: u8 = 3;
++        // Whether this event ends the click's touch.
++        let lifts = match event {
++            Input::MouseButton { button: RIGHT, down: true } => off,
++            Input::MouseButton { button: LEFT, down: false } => {
++                let long = self
++                    .contact
++                    .as_ref()
++                    .is_some_and(|c| c.still && now.duration_since(c.since) >= LONG_PRESS);
++                match &mut self.contact {
++                    Some(contact) if long && !off && !contact.waits => {
++                        contact.waits = true;
++                        false
++                    }
++                    _ => true,
++                }
++            }
++            Input::MouseButton { button, .. } => matches!(button, LEFT | RIGHT),
++            Input::Absolute { .. } => off || self.contact.as_ref().is_some_and(|c| c.waits),
++            Input::Relative { .. } => true,
++            _ => off,
++        };
++        if lifts && self.contact.take().is_some() {
++            out.push(finger(2, self.at));
++            taps.push(("finger-up", 0, 0, 0));
++        }
++        match event {
++            Input::Absolute { x, y, width, height } => {
++                let part = |v: i16, of: i16| (f32::from(v) / f32::from(of.max(1))).clamp(0., 1.);
++                self.at = (part(x, width), part(y, height));
++                self.pointing = true;
++                if let Some(contact) = &mut self.contact {
++                    let (dx, dy) = (self.at.0 - contact.start.0, self.at.1 - contact.start.1);
++                    contact.still &= dx.hypot(dy) <= SLIP;
++                    out.push(finger(3, self.at));
++                }
++            }
++            Input::MouseButton { button, down } if self.pointing => {
++                // shortcut: a mouse on the tablet has only this button, add the others when asked for.
++                if !down || off || !matches!(button, LEFT | RIGHT) {
++                    return;
++                }
++                if let Some(contact) = &mut self.contact {
++                    contact.waits = false;
++                    // The right button's own release ends it now.
++                    contact.still = false;
++                    return;
++                }
++                self.contact = Some(Contact { start: self.at, since: now, still: true, waits: false });
++                taps.push(("finger-down", 0, 0, 0));
++                out.push(finger(1, self.at));
++            }
++            // The wheel would turn under the PC's own cursor.
++            Input::Scroll { .. } if self.pointing || off => {}
++            Input::Relative { .. } => {
++                self.pointing = false;
++                if !off {
++                    out.push(event);
++                }
++            }
++            // What is already pressed must still come up.
++            Input::MouseButton { down: true, .. } if off => {}
++            Input::Touch { event: kind, .. } | Input::Pen { event: kind, .. } => {
++                let ends = matches!(kind, 2 | 4 | 7);
++                if kind == 1 && !off {
++                    taps.push(("finger-down", 0, 0, 0));
++                } else if ends {
++                    taps.push(("finger-up", 0, 0, 0));
++                }
++                if !off || ends || kind == 6 {
++                    out.push(event);
++                }
++            }
++            event => out.push(event),
++        }
 +    }
 +
 +    fn claims(
@@ -887,6 +1019,41 @@ index 0000000..297fd30
 +        // Hovering over the strip never moves the cursor.
 +        assert!(run(at(1500)));
 +        assert_eq!(taps, [("down", 1, 1180, 60), ("move", 1, 1180, -1340), ("up", 1, 1180, -1340)]);
++    }
++
++    /// The touches Windows gets for `events`, each with its time in milliseconds.
++    fn touches(off: bool, events: &[(u64, Input)]) -> (Vec<u8>, Vec<&'static str>) {
++        let (mut pointer, start) = (Pointer::default(), Instant::now());
++        let (mut taps, mut out) = (vec![], vec![]);
++        for (ms, event) in events {
++            let now = start + Duration::from_millis(*ms);
++            pointer.touch(event.clone(), off, now, &mut taps, &mut out);
++        }
++        let kinds = out.iter().map(|event| match event {
++            Input::Touch { event, .. } => *event,
++            other => panic!("the mouse moved or clicked: {other:?}"),
++        });
++        (kinds.collect(), taps.iter().map(|t| t.0).collect())
++    }
++
++    #[test]
++    fn a_tap_is_a_finger_and_never_the_mouse() {
++        let right = |down| Input::MouseButton { button: 3, down };
++        let tap = [(0, at(100)), (1, button(true)), (80, button(false)), (80, right(false))];
++        assert_eq!(touches(false, &tap), (vec![1, 2], vec!["finger-down", "finger-up"]));
++        assert_eq!(touches(true, &tap), (vec![], vec![]));
++        let drag = [(0, at(100)), (1, button(true)), (300, at(400)), (900, button(false))];
++        assert_eq!(touches(false, &drag).0, [1, 3, 2]);
++        // A long press stays one touch until the finger lifts: Windows makes the right click.
++        let long = [
++            (0, at(100)),
++            (1, button(true)),
++            (651, button(false)),
++            (651, right(true)),
++            (1500, button(false)),
++            (1500, right(false)),
++        ];
++        assert_eq!(touches(false, &long).0, [1, 2]);
 +    }
 +
 +    #[test]
