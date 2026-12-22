@@ -1,17 +1,24 @@
-//! Puts the mouse cursor and the keyboard focus back after a tap on a connected device.
+//! Keeps fingers on a connected device apart from the PC's mouse and keyboard focus.
 //!
 //! The engine turns a tap into a finger's touch, which leaves the mouse alone. For programs that
-//! don't know touch, Windows makes it "jump the mouse here, press, release"; a trackpad or mouse
-//! on the device arrives like that too. A low-level hook returns the cursor from such a jump.
+//! don't know touch, Windows makes it "jump the mouse here, press, release". A low-level hook keeps
+//! those events from the mouse and posts them to the program itself. Where that can't work, and for
+//! a trackpad or mouse on the device, it returns the cursor from the jump.
 use std::{
-    cell::RefCell,
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError, mpsc},
     time::{Duration, Instant},
 };
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+    Graphics::Gdi::ScreenToClient,
+    System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL},
     UI::{
-        Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput},
+        HiDpi::{
+            GetWindowDpiAwarenessContext, PhysicalToLogicalPointForPerMonitorDPI, SetThreadDpiAwarenessContext,
+        },
+        Input::KeyboardAndMouse::{
+            GetDoubleClickTime, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput,
+        },
         WindowsAndMessaging::*,
     },
 };
@@ -116,10 +123,14 @@ struct Finger {
     front: [Option<(isize, Instant)>; 2],
     focus: Option<isize>,
     done: Option<Instant>,
+    /// A finger is down, or was a moment ago: Windows may have hidden the pointer.
+    down: bool,
+    seen: Option<Instant>,
 }
 
 impl Finger {
     fn touch(&mut self, down: bool, now: Instant) {
+        (self.down, self.seen) = (down, Some(now));
         self.done = (!down).then_some(now);
         if down && self.focus.is_none() {
             // The newest may already be the touched window.
@@ -140,14 +151,144 @@ impl Finger {
     }
 }
 
-static FINGER: Mutex<Finger> = Mutex::new(Finger { front: [None; 2], focus: None, done: None });
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+static FINGER: Mutex<Finger> = 
+    Mutex::new(Finger { front: [None; 2], focus: None, done: None, down: false, seen: None });
 
 /// A finger touched a device's display, or left it.
 pub fn finger(down: bool) {
-    FINGER.lock().unwrap_or_else(PoisonError::into_inner).touch(down, Instant::now());
+    lock(&FINGER).touch(down, Instant::now());
 }
 
-thread_local!(static TRACKER: RefCell<Tracker> = RefCell::default());
+static TRACKER: Mutex<Tracker> =
+    Mutex::new(Tracker { at: None, origin: None, held: 0, focus: None, done: None, finger: false });
+
+/// The finger's mouse events on their way to a program that doesn't know touch.
+struct Post {
+    /// Windows numbers each touch.
+    touch: usize,
+    /// Who gets them; none leaves them to Windows.
+    window: Option<isize>,
+    /// The buttons held, as `WM_MOUSEMOVE` tells them.
+    held: usize,
+    /// The last press, for a double click.
+    pressed: Option<(u32, isize, Pos, Instant)>,
+}
+
+static POST: Mutex<Post> = Mutex::new(Post { touch: 0, window: None, held: 0, pressed: None });
+
+impl Post {
+    /// The window, message and buttons to post. A press keeps its window until the release, and
+    /// follows its move: the mouse is still elsewhere, and so would be a press left to Windows.
+    fn next(
+        &mut self,
+        (touch, message, at): (usize, u32, Pos),
+        now: Instant,
+        double: Duration,
+        under: impl FnOnce() -> Option<isize>,
+    ) -> Option<(isize, u32, usize)> {
+        if self.touch != touch {
+            (self.touch, self.held) = (touch, 0);
+        }
+        if message == WM_MOUSEMOVE && self.held == 0 {
+            self.window = under();
+        }
+        let window = self.window?;
+        let button = match message {
+            WM_LBUTTONDOWN | WM_LBUTTONUP => 1,
+            WM_RBUTTONDOWN | WM_RBUTTONUP => 2,
+            WM_MBUTTONDOWN | WM_MBUTTONUP => 0x10,
+            _ => 0,
+        };
+        let mut sent = message;
+        if matches!(message, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) {
+            self.held |= button;
+            let twice = self.pressed.take().is_some_and(|(last, of, (x, y), when)| {
+                (last, of) == (message, window)
+                    && now.duration_since(when) <= double
+                    && (x - at.0).abs().max((y - at.1).abs()) <= WIDE
+            });
+            if twice {
+                // Each button's double click follows its press and release.
+                sent += 2;
+            } else {
+                self.pressed = Some((message, window, at, now));
+            }
+        } else {
+            self.held &= !button;
+        }
+        Some((window, sent, self.held))
+    }
+}
+
+/// A finger's double tap lands this close together.
+const WIDE: i32 = 24;
+
+/// The window under a finger, if it can take posted mouse events: not a title bar or a menu,
+/// which follow the real mouse, nor a program running as administrator.
+fn under(at: Pos) -> Option<isize> {
+    unsafe {
+        let window = WindowFromPoint(POINT { x: at.0, y: at.1 });
+        let mut name = [0; 16];
+        let length = GetClassNameW(window, &mut name) as usize;
+        if String::from_utf16_lossy(&name[..length]) == "#32768" {
+            return None;
+        }
+        let mut part = HTCLIENT as usize;
+        // Windows waits 300 ms for a hook; past that the press would land at the mouse.
+        SendMessageTimeoutW(window, WM_NCHITTEST, WPARAM(0), both(at), SMTO_ABORTIFHUNG, 50, Some(&mut part));
+        let takes = part == HTCLIENT as usize && PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0)).is_ok();
+        takes.then_some(window.0 as isize)
+    }
+}
+
+/// A place as mouse messages carry it.
+fn both((x, y): Pos) -> LPARAM {
+    LPARAM(((y as u16 as u32) << 16 | x as u16 as u32) as i32 as isize)
+}
+
+/// Gives a finger's mouse event to the program under it; false leaves it to Windows.
+fn post(message: u32, info: &MSLLHOOKSTRUCT) -> bool {
+    let at = (info.pt.x, info.pt.y);
+    let double = Duration::from_millis(unsafe { GetDoubleClickTime() }.into());
+    let mut post = lock(&POST);
+    // Windows gives a press the mouse's own place, which didn't move.
+    let at = match message {
+        WM_MOUSEMOVE => at,
+        _ => lock(&PLACE).unwrap_or(at),
+    };
+    *lock(&PLACE) = Some(at);
+    let event = (info.dwExtraInfo, message, at);
+    let Some((window, mut message, held)) = post.next(event, Instant::now(), double, || under(at)) else {
+        return false;
+    };
+    let window = HWND(window as *mut _);
+    let wheel = matches!(message, WM_MOUSEWHEEL | WM_MOUSEHWHEEL);
+    unsafe {
+        let doubles = GetClassLongPtrW(window, GCL_STYLE) & CS_DBLCLKS.0 as usize != 0;
+        if !doubles && matches!(message, WM_LBUTTONDBLCLK | WM_RBUTTONDBLCLK | WM_MBUTTONDBLCLK) {
+            message -= 2;
+        }
+        let mut place = POINT { x: at.0, y: at.1 };
+        if !wheel {
+            // In the window's own pixels, which Windows may stretch.
+            let before = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(window));
+            let _ = PhysicalToLogicalPointForPerMonitorDPI(Some(window), &mut place);
+            let _ = ScreenToClient(window, &mut place);
+            SetThreadDpiAwarenessContext(before);
+        }
+        let turned = if wheel { info.mouseData as usize & 0xFFFF_0000 } else { 0 };
+        // A lost event is better than one at the mouse.
+        let _ = PostMessageW(Some(window), message, WPARAM(turned | held), both((place.x, place.y)));
+    }
+    true
+}
+
+/// Where the finger is.
+static PLACE: Mutex<Option<Pos>> = Mutex::new(None);
 
 unsafe extern "system" fn hook(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
     if code >= 0 {
@@ -159,7 +300,7 @@ unsafe extern "system" fn hook(code: i32, message: WPARAM, data: LPARAM) -> LRES
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL => Some(Event::Wheel),
             _ => None,
         };
-        if let Some(event) = event {
+        if let Some(event) = event.filter(|_| info.dwExtraInfo != NUDGE) {
             // Windows signs the mouse events it makes from touch and pen.
             let by = match info.flags & LLMHF_INJECTED != 0 {
                 _ if info.dwExtraInfo & 0xFFFF_FF00 == 0xFF51_5700 => By::Finger,
@@ -168,34 +309,73 @@ unsafe extern "system" fn hook(code: i32, message: WPARAM, data: LPARAM) -> LRES
             };
             if by == By::User && event == Event::Down {
                 // A real click chose a window.
-                FINGER.lock().unwrap_or_else(PoisonError::into_inner).focus = None;
+                lock(&FINGER).focus = None;
             }
-            TRACKER.with_borrow_mut(|t| {
-                t.event(event, (info.pt.x, info.pt.y), by, Instant::now());
-                // The hook runs before the click reaches any window.
-                if t.origin.is_some() && t.focus.is_none() && by == By::Device {
-                    t.focus = Some(unsafe { GetForegroundWindow() }.0 as isize);
-                }
-            });
+            if by == By::Finger && post(message.0 as u32, info) {
+                return LRESULT(1);
+            }
+            let mut t = lock(&TRACKER);
+            t.event(event, (info.pt.x, info.pt.y), by, Instant::now());
+            // The hook runs before the click reaches any window.
+            if t.origin.is_some() && t.focus.is_none() && by == By::Device {
+                t.focus = Some(unsafe { GetForegroundWindow() }.0 as isize);
+            }
         }
     }
     unsafe { CallNextHookEx(None, code, message, data) }
 }
 
-/// Installs the hook on this thread, which must run a message loop.
-pub fn install() -> windows::core::Result<HHOOK> {
-    let mut at = POINT::default();
-    if unsafe { GetCursorPos(&mut at) }.is_ok() {
-        TRACKER.with_borrow_mut(|t| t.at = Some((at.x, at.y)));
+/// The running hook, on a thread of its own: it must always answer Windows in time.
+pub struct Hook(u32);
+
+impl Drop for Hook {
+    fn drop(&mut self) {
+        let _ = unsafe { PostThreadMessageW(self.0, WM_QUIT, WPARAM(0), LPARAM(0)) };
     }
-    unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(hook), None, 0) }
 }
 
-/// Call a few times a second from the same thread.
+pub fn install() -> Option<Hook> {
+    let (sender, started) = mpsc::channel();
+    std::thread::spawn(move || unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        let mut at = POINT::default();
+        if GetCursorPos(&mut at).is_ok() {
+            lock(&TRACKER).at = Some((at.x, at.y));
+        }
+        let Ok(hook) = SetWindowsHookExW(WH_MOUSE_LL, Some(hook), None, 0) else { return };
+        let _ = sender.send(GetCurrentThreadId());
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
+        let _ = UnhookWindowsHookEx(hook);
+    });
+    started.recv().ok().map(Hook)
+}
+
+/// Windows hides the pointer when a finger touches, until the mouse moves: move it there and back.
+fn show_pointer() {
+    let finger = lock(&FINGER);
+    let recent = finger.down || finger.seen.is_some_and(|at| at.elapsed() < Duration::from_secs(1));
+    drop(finger);
+    let mut info = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
+    if !recent || unsafe { GetCursorInfo(&mut info) }.is_err() || info.flags != CURSOR_SUPPRESSED {
+        return;
+    }
+    let step = |dx| INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dwFlags: MOUSEEVENTF_MOVE, dwExtraInfo: NUDGE, ..Default::default() } },
+    };
+    unsafe { SendInput(&[step(1), step(-1)], size_of::<INPUT>() as i32) };
+}
+
+/// Marks our own mouse events.
+const NUDGE: usize = 0x5353_0001;
+
+/// Call a few times a second.
 pub fn tick() {
     let front = unsafe { GetForegroundWindow() }.0 as isize;
-    let touched = FINGER.lock().unwrap_or_else(PoisonError::into_inner).due(front, Instant::now());
-    let clicked = TRACKER.with_borrow_mut(|t| t.due(Instant::now()));
+    show_pointer();
+    let touched = lock(&FINGER).due(front, Instant::now());
+    let clicked = lock(&TRACKER).due(Instant::now());
     if let Some((x, y)) = clicked.and_then(|(pos, _)| pos) {
         let _ = unsafe { SetCursorPos(x, y) };
     }
@@ -293,8 +473,28 @@ mod tests {
     }
 
     #[test]
+    fn a_finger_presses_without_the_mouse() {
+        let mut p = Post { touch: 0, window: None, held: 0, pressed: None };
+        let double = Duration::from_millis(500);
+        let mut go = |touch, message, x, ms, under: Option<isize>| {
+            p.next((touch, message, (x, 0)), at(ms), double, || under)
+        };
+        assert_eq!(go(1, WM_MOUSEMOVE, 10, 0, Some(7)), Some((7, WM_MOUSEMOVE, 0)));
+        assert_eq!(go(1, WM_LBUTTONDOWN, 10, 0, None), Some((7, WM_LBUTTONDOWN, 1)));
+        // A drag stays with the window it began in.
+        assert_eq!(go(1, WM_MOUSEMOVE, 900, 10, Some(8)), Some((7, WM_MOUSEMOVE, 1)));
+        assert_eq!(go(1, WM_LBUTTONUP, 900, 20, None), Some((7, WM_LBUTTONUP, 0)));
+        assert_eq!(go(2, WM_MOUSEMOVE, 12, 200, Some(7)), Some((7, WM_MOUSEMOVE, 0)));
+        assert_eq!(go(2, WM_LBUTTONDOWN, 12, 200, None), Some((7, WM_LBUTTONDBLCLK, 1)));
+        // That release got lost; the next touch starts afresh. A title bar is left to Windows, all of it.
+        assert_eq!(go(3, WM_MOUSEMOVE, 12, 300, None), None);
+        assert_eq!(go(3, WM_LBUTTONDOWN, 12, 300, None), None);
+        assert_eq!(both((-2, 3)).0, 0x0003_FFFE);
+    }
+
+    #[test]
     fn a_finger_gives_the_focus_back() {
-        let mut f = Finger { front: [None; 2], focus: None, done: None };
+        let mut f = Finger { front: [None; 2], focus: None, done: None, down: false, seen: None };
         assert_eq!(f.due(7, at(0)), None);
         // Seen just before this app heard of the touch: already the touched window.
         assert_eq!(f.due(9, at(100)), None);

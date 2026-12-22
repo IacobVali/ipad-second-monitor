@@ -150,12 +150,9 @@ pub fn run(show: bool) {
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
         unsafe { DispatchMessageW(&msg) };
         // The hook sees every mouse move, so it is only there while a device is.
-        match (CONNECTED.load(Relaxed), hook) {
-            (true, None) => hook = cursor::install().ok(),
-            (false, Some(h)) => {
-                let _ = unsafe { UnhookWindowsHookEx(h) };
-                hook = None;
-            }
+        match (CONNECTED.load(Relaxed), hook.is_some()) {
+            (true, false) => hook = cursor::install(),
+            (false, true) => hook = None,
             _ => {}
         }
         cursor::tick();
