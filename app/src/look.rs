@@ -235,15 +235,14 @@ pub fn switch(ui: &mut Ui, on: &mut bool, text: &str, about: &str) -> bool {
     response.clicked()
 }
 
-/// Choices side by side, one of them on. The clicked one.
-pub fn choices(ui: &mut Ui, names: &[String], on: Option<usize>) -> Option<usize> {
+/// Choices side by side, `beside` in a line, one of them on. The clicked one.
+pub fn choices(ui: &mut Ui, names: &[String], beside: usize, on: Option<usize>) -> Option<usize> {
     let p = palette(ui);
     let mut clicked = None;
-    // More than fit beside each other continue below.
-    for (line, names) in names.chunks(3).enumerate() {
+    for (line, names) in names.chunks(beside).enumerate() {
         ui.columns(names.len(), |columns| {
             for (i, (ui, name)) in columns.iter_mut().zip(names).enumerate() {
-                let i = line * 3 + i;
+                let i = line * beside + i;
                 let on = on == Some(i);
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
                 response.widget_info(|| WidgetInfo::selected(Role::RadioButton, ui.is_enabled(), on, name));

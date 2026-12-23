@@ -1,5 +1,5 @@
 //! The window.
-use crate::{hotspot, engine::{Device, Engine, LAPTOP, Request, Result, Strip}, install, look, soundtest,
+use crate::{hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, soundtest,
     system, tray, update::{self, Update}};
 use eframe::egui::{self, RichText};
 use std::{
@@ -248,7 +248,7 @@ impl App {
                 names.push(format!("{}  {}", picture(d), d.name));
             }
             let on = ids.iter().position(|id| *id == self.sound);
-            if let Some(i) = look::choices(ui, &names, on) {
+            if let Some(i) = look::choices(ui, &names, 3, on) {
                 self.choose_sound(ids[i].clone());
                 self.send(Action::Sound);
             }
@@ -264,7 +264,7 @@ impl App {
         let presets = [(8, "Small"), (12, "Medium"), (17, "Large")];
         ui.label("Size");
         let on = presets.iter().position(|(percent, _)| *percent == now.percent);
-        if let Some(i) = look::choices(ui, &presets.map(|(_, name)| name.to_owned()), on) {
+        if let Some(i) = look::choices(ui, &presets.map(|(_, name)| name.to_owned()), 3, on) {
             now.percent = presets[i].0;
         }
         ui.horizontal(|ui| {
@@ -273,8 +273,9 @@ impl App {
         });
         ui.add_space(6.0);
         ui.label("Place");
-        if let Some(i) = look::choices(ui, &["Bottom".into(), "Top".into()], Some(now.top as usize)) {
-            now.top = i == 1;
+        let on = EDGES.iter().position(|edge| *edge == now.edge);
+        if let Some(i) = look::choices(ui, &["Bottom", "Top", "Left", "Right"].map(String::from), 4, on) {
+            now.edge = EDGES[i];
         }
         ui.add_space(6.0);
         look::switch(ui, &mut now.hide, "Hide by itself", "Like the Windows taskbar. Tap that edge to bring it back.");

@@ -25,7 +25,7 @@ struct Places {
     window: Rect,
     /// How far the programs can scroll.
     overflow: f32,
-    /// Sliders stand up on the full-screen controls.
+    /// Sliders stand up on the full-screen controls and at a side.
     upright: bool,
 }
 
@@ -48,7 +48,9 @@ impl Places {
             } else {
                 Rect::new(width * 0.04, h, width * 0.92, h * 0.94)
             };
-            (cover, title, buttons, sliders, width.min(height) * 0.17)
+            // At a side there is room for three.
+            let least = if height > width * 3.0 { (sliders.w / 3.0).max(72.0) } else { width.min(height) * 0.17 };
+            (cover, title, buttons, sliders, least)
         } else {
             let pad = height * 0.1;
             let side = height - pad * 2.0;
@@ -59,7 +61,7 @@ impl Places {
             let start = left + button * 3.0 + pad * 2.0;
             (cover, title, buttons, Rect::new(start, 0.0, width - start - pad, height), height * 2.2)
         };
-        let fits = (sliders.w / least).floor().max(2.0);
+        let fits = (sliders.w / least + 0.01).floor().max(2.0);
         let cell = sliders.w / fits.min(volumes as f32).max(1.0);
         let window = Rect { w: sliders.w - cell, ..sliders };
         let programs = volumes.saturating_sub(1);
@@ -316,7 +318,7 @@ impl Strips {
 impl View {
     fn places(&self, volumes: usize) -> Places {
         let s = &self.screen;
-        Places::new(s.width as f32, s.height as f32, s.all, volumes, self.scroll)
+        Places::new(s.width as f32, s.height as f32, s.all || s.height > s.width, volumes, self.scroll)
     }
 
     fn leave(&mut self, engine: &Engine) {
@@ -404,12 +406,11 @@ mod tests {
 
     #[test]
     fn sliders_turn_places_into_volumes() {
-        for full in [false, true] {
-            let height = if full { 1178.0 } else { 200.0 };
-            let places = Places::new(2360.0, height, full, 3, 0.0);
+        for (width, height, full) in [(2360.0, 200.0, false), (2360.0, 1178.0, true), (288.0, 1640.0, true)] {
+            let places = Places::new(width, height, full, 3, 0.0);
             for (i, cell) in places.cells.iter().enumerate() {
                 let (icon, line, _) = places.parts(*cell);
-                assert!(line.w > 0.0 && line.h > 0.0 && cell.right() <= 2360.0);
+                assert!(line.w > 0.0 && line.h > 0.0 && cell.right() <= width);
                 let (x, y) = (line.x + line.w / 2.0, line.y + line.h / 2.0);
                 assert_eq!(places.hit(x, y), Hit::Slider(i));
                 assert_eq!(percent(places.level(i, x, y)), 50);
@@ -472,7 +473,7 @@ mod tests {
         let (track, volumes) = (media::track().unwrap_or_default(), media::examples());
         let mut painter = Painter::new().unwrap();
         for (name, width, height, all) in
-            [("strip", 2360, 200, false), ("pad", 2360, 1640, true), ("phone", 2556, 1178, true), ("upright", 1640, 2360, true)]
+            [("strip", 2360, 200, false), ("side", 288, 1640, false), ("pad", 2360, 1640, true), ("phone", 2556, 1178, true), ("upright", 1640, 2360, true)]
         {
             let screen = Screen { id: String::new(), width, height, all, hide: false };
             let view = View { screen, scroll: 0.0, press: None, sent: vec![], touched: Instant::now(), shows: None };

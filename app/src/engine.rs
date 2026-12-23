@@ -16,15 +16,19 @@ const NO_MONITOR: (u32, u32) = (800, 600);
 /// How "Display + Controls" looks on a device, from the next time it opens.
 #[derive(Clone, PartialEq)]
 pub struct Strip {
-    /// Of the screen's height.
+    /// Of the screen's height, or of its width at a side.
     pub percent: u32,
-    pub top: bool,
+    /// One of `EDGES`.
+    pub edge: &'static str,
     pub hide: bool,
 }
 
+/// Where the controls can be, as the engine knows them.
+pub const EDGES: [&str; 4] = ["bottom", "top", "left", "right"];
+
 impl Default for Strip {
     fn default() -> Self {
-        Self { percent: 12, top: false, hide: false }
+        Self { percent: 12, edge: EDGES[0], hide: false }
     }
 }
 
@@ -264,7 +268,7 @@ impl Engine {
 
     pub fn save_strip(&self, id: &str, strip: &Strip) -> Result<()> {
         self.send("POST", "clients/update", json!({
-            "uuid": id, "strip_percent": strip.percent, "strip_top": strip.top, "strip_hide": strip.hide,
+            "uuid": id, "strip_percent": strip.percent, "strip_edge": strip.edge, "strip_hide": strip.hide,
         }))
     }
 
@@ -356,7 +360,11 @@ fn parse_devices(clients: &Value, sessions: &Value) -> Vec<Device> {
                 }),
                 strip: Strip {
                     percent: c["strip_percent"].as_u64().map_or(Strip::default().percent, |p| p as u32),
-                    top: c["strip_top"] == true,
+                    // Before 0.2.3 there was only a switch for the top.
+                    edge: EDGES
+                        .into_iter()
+                        .find(|edge| c["strip_edge"] == *edge)
+                        .unwrap_or(EDGES[(c["strip_top"] == true) as usize]),
                     hide: c["strip_hide"] == true,
                 },
                 taps_off: c["taps_off"] == true,
