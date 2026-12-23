@@ -5,9 +5,9 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true },
   "vars": {
-    // Base Sepolia: test money. The real network is eip155:8453, which needs another facilitator.
-    "NETWORK": "eip155:84532",
-    "FACILITATOR": "https://x402.org/facilitator",
+    // Base: real money. For test money use eip155:84532 (Base Sepolia).
+    "NETWORK": "eip155:8453",
+    "FACILITATOR": "https://facilitator.payai.network",
     // What a bot pays for each page.
     "PRICE": "$0.01",
     // The public address that gets the money. Never a private key.
