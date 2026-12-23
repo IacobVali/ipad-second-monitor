@@ -98,6 +98,14 @@ pub fn program(pid: u32) -> Option<String> {
     }
 }
 
+/// The switched-off sliders: programs' file names, as [`file`] gives them.
+pub const HIDDEN: &str = "hidden-sliders";
+
+/// What a program is remembered by. Its folder often changes with a new version.
+pub fn file(path: &str) -> String {
+    path.rsplit('\\').next().unwrap_or(path).to_lowercase()
+}
+
 /// Music first, then games, Discord and the rest.
 fn rank(path: &str) -> u8 {
     const MUSIC: [&str; 9] =
@@ -215,6 +223,11 @@ pub fn examples() -> Vec<Volume> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_is_known_by_its_file() {
+        assert_eq!(file(r"C:\Apps\Discord\app-1.0.9\Discord.exe"), "discord.exe");
+    }
 
     #[test]
     fn music_comes_first_and_discord_after_games() {

@@ -1,5 +1,5 @@
 //! Extra buttons in the controls: mute and deafen for voice chat, and locking the PC.
-use crate::{discord, media, system};
+use crate::{discord, media, pages::press_keys, system};
 use std::{
     io::{BufRead, BufReader, Error, ErrorKind, Result, Write},
     net::{SocketAddr, TcpStream},
@@ -13,10 +13,7 @@ use windows::Win32::{
         },
         Shutdown::LockWorkStation,
     },
-    UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW,
-        SendInput, VIRTUAL_KEY, VK_F23, VK_F24,
-    },
+    UI::Input::KeyboardAndMouse::{VK_F23, VK_F24},
 };
 
 /// The saved switches; all are off until the user turns them on.
@@ -95,8 +92,10 @@ impl Extras {
     pub fn press(&mut self, i: usize) {
         let Some(extra) = self.shown.get_mut(i) else { return };
         match extra.kind {
-            Kind::DiscordMic => tap_key(VK_F23),
-            Kind::DiscordSound => tap_key(VK_F24),
+            // Discord lets only programs it approved mute it, so it gets a key that the user gave it: one
+            // that keyboards don't have.
+            Kind::DiscordMic => press_keys(&[VK_F23]),
+            Kind::DiscordSound => press_keys(&[VK_F24]),
             Kind::SpeakMic | Kind::SpeakSound => {
                 let (Some(speak), Some(muted)) = (&mut self.speak, extra.muted) else { return };
                 if speak.mute(extra.kind == Kind::SpeakMic, !muted).is_ok() {
@@ -126,28 +125,6 @@ fn running(names: &[&str]) -> Option<String> {
         }
         let _ = CloseHandle(list);
         found
-    }
-}
-
-/// Discord lets only programs it approved mute it, so it gets a key that the user gave it: one
-/// that keyboards don't have.
-fn tap_key(key: VIRTUAL_KEY) {
-    let event = |flags: KEYBD_EVENT_FLAGS| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: key,
-                wScan: unsafe { MapVirtualKeyW(key.0 as u32, MAPVK_VK_TO_VSC) } as u16,
-                dwFlags: flags,
-                ..Default::default()
-            },
-        },
-    };
-    unsafe {
-        SendInput(&[event(KEYBD_EVENT_FLAGS(0))], size_of::<INPUT>() as i32);
-        // Long enough for programs that only look at the keyboard now and then.
-        std::thread::sleep(Duration::from_millis(50));
-        SendInput(&[event(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32);
     }
 }
 

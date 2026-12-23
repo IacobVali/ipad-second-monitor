@@ -1,15 +1,15 @@
 //! The part that stays running: tray icon, engine, sound and cursor. The window is a separate
 //! process, so its memory is free while it is closed.
-use crate::{audio, cursor, display, hotspot, engine::{self, Engine}, strip, system, ui};
+use crate::{audio, cursor, display, hotspot, engine::{self, Engine}, place, strip, system, ui};
 use std::{
     process::{Child, Command},
-    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
     thread::sleep,
     time::Duration,
 };
 use tray_icon::{
     Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent,
-    menu::{Menu, MenuEvent, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
 use windows::{
     Win32::{
@@ -28,12 +28,14 @@ pub const QUIT: i32 = 10;
 /// Its exit code once a new version is in place.
 pub const UPDATED: i32 = 11;
 static CONNECTED: AtomicBool = AtomicBool::new(false);
+static PLACE: AtomicUsize = AtomicUsize::new(0);
 
 /// Starts the engine, then keeps the sound where the user chose.
 fn worker() {
     let (mut configured, mut hotspot) = (false, false);
     let mut guard = display::Guard::default();
     loop {
+        PLACE.store(place::now(), Relaxed);
         // Until it works once, so a PC that comes online later gets its hotspot; then it's the user's.
         let wanted = system::setting("hotspot") == "on";
         if wanted && !hotspot {
@@ -132,7 +134,10 @@ pub fn run(show: bool) {
     }
     let (menu, show_item, quit_item) =
         (Menu::new(), MenuItem::new("Open", true, None), MenuItem::new("Quit", true, None));
-    let _ = menu.append_items(&[&show_item, &quit_item]);
+    PLACE.store(place::now(), Relaxed);
+    let places = place::NAMES.map(|name| CheckMenuItem::new(name, true, false, None));
+    let line = PredefinedMenuItem::separator;
+    let _ = menu.append_items(&[&show_item, &line(), &places[0], &places[1], &line(), &quit_item]);
     let (pixels, size) = ui::icon();
     let _tray = TrayIconBuilder::new()
         .with_tooltip(ui::TITLE)
@@ -144,6 +149,7 @@ pub fn run(show: bool) {
     std::thread::spawn(controls);
 
     let (mut window, mut hook, mut updated) = (None, None, false);
+    let mut ticked = None;
     if show {
         open(&mut window);
     }
@@ -164,6 +170,21 @@ pub fn run(show: bool) {
             if event.id == show_item.id() {
                 open(&mut window);
             }
+            if let Some(to) = places.iter().position(|p| event.id == p.id()) {
+                // The menu ticked it by itself; it may not work.
+                ticked = None;
+                std::thread::spawn(move || {
+                    let _ = place::go(to);
+                    PLACE.store(place::now(), Relaxed);
+                });
+            }
+        }
+        let now = PLACE.load(Relaxed);
+        if ticked != Some(now) {
+            for (i, item) in places.iter().enumerate() {
+                item.set_checked(i == now);
+            }
+            ticked = Some(now);
         }
         while let Ok(event) = TrayIconEvent::receiver().try_recv() {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {

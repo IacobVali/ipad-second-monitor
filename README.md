@@ -7,12 +7,14 @@ sound on the device you pick. Free and open source.
 - **Sound where you want it.** This PC, the tablet or the phone (and the headphones paired with it). Switch any time.
 - **Music and volume controls.** Album cover, previous / play / next, and a volume slider for each program and the PC, on
   their own or beside the monitor. Tap a slider's icon to mute it.
+- **Your own pages of buttons**, like a stream deck: open apps, websites and files, or press shortcuts on the PC.
 - **Voice chat buttons, if you want them.** Mute and deafen for Discord and TeamSpeak 3 while they're open, and a button that
   locks the PC. All are off until you turn them on in the app.
 - **Taps don't steal your mouse.** A tap on the tablet works like a finger on a touchscreen: the pointer stays where it is, and
   the window you were using comes back. Only title bars and menus of older programs, and programs running as
   administrator, still borrow the mouse for a moment. A switch per device turns taps off.
 - **Laptop hotspot** from the app, for places where the Wi-Fi blocks devices from each other.
+- **Home and Away.** Each remembers the hotspot, where the sound plays and how the controls look. Switch with one click.
 - **Nothing runs unless the app does.** Quit stops everything. Starting with Windows is optional and off by default.
 
 ## What you need
@@ -35,6 +37,8 @@ To find a new version, the app asks GitHub each time you open its window.
 
 ## Add a device
 
+Click **Add a device** in the app. It shows a code: point the device's camera at it to get Moonlight.
+
 1. In Moonlight on the device, tap **+** and type the address the app shows under **Add a device**. On the PC's hotspot that is `192.168.137.1:48589`.
 2. Moonlight shows a PIN. Type it in the app, then click **Allow**.
 3. In Moonlight, open one of these:
@@ -47,6 +51,17 @@ To find a new version, the app asks GitHub each time you open its window.
 
 The **…** button on a device's card sets the controls' size and place, and can hide them until you tap that
 edge. Changes apply the next time you open the screen.
+
+### Pages and sliders
+
+Under **The controls** in the app:
+
+- **Pages:** add up to 6 pages with buttons for apps, shortcuts, websites and files. Change the page with buttons, by swiping, or
+  both. All devices can show the same pages, or each its own. A shortcut goes to the window you're using on the PC, unless
+  that one runs as administrator.
+- **Volume sliders:** turn off the ones you don't need.
+
+To switch between **Home** and **Away**, use **This PC** in the app or right-click its icon near the clock.
 
 ### Extra buttons
 

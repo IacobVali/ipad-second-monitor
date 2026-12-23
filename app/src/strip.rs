@@ -4,28 +4,37 @@ use crate::{
     engine::{Engine, Screen, Tap},
     extras::{Extra, Extras, Kind},
     media::{self, Button, PC, Track, Volume, percent},
-    paint::{BLUE, DIM, GREY, Painter, Rect, WHITE},
+    pages::{self, Does, Pages},
+    paint::{BACK, BLUE, DIM, GREY, Painter, Rect, WHITE},
+    system,
 };
 use std::{collections::HashMap, time::{Duration, Instant}};
 
 /// A finger this many pixels away from where it landed is swiping.
 const SWIPE: i32 = 14;
+/// Swiping this far sideways changes the page.
+const TURN: i32 = 70;
 /// An auto-hidden strip leaves by itself after this long.
 const AWAY: Duration = Duration::from_secs(5);
 /// Dragging redraws at most this often.
 const FRAME: Duration = Duration::from_millis(50);
 
 /// Where everything sits on one screen.
+#[derive(Default)]
 struct Places {
     cover: Rect,
     title: Rect,
     buttons: [Rect; 3],
     extras: Vec<Rect>,
+    /// One per page, the music first; none when that is the only one.
+    tabs: Vec<Rect>,
+    /// The buttons of the user's own page, which has nothing else.
+    tiles: Vec<Rect>,
     /// One per volume, the PC's last.
     cells: Vec<Rect>,
-    /// Where the programs' cells show; the PC's is outside it.
+    /// Where the programs' cells or the tiles show; the PC's is outside it.
     window: Rect,
-    /// How far the programs can scroll.
+    /// How far they can scroll.
     overflow: f32,
     /// Sliders stand up on the full-screen controls and at a side.
     upright: bool,
@@ -103,7 +112,58 @@ impl Places {
                 Rect::new(x, sliders.y, cell, sliders.h)
             })
             .collect();
-        Self { cover, title, buttons, extras, cells, window, overflow, upright: full }
+        Self { cover, title, buttons, extras, cells, window, overflow, upright: full, ..Self::default() }
+    }
+
+    /// One of the user's own pages.
+    fn grid(width: f32, height: f32, full: bool, count: usize, scroll: f32) -> Self {
+        let (w, h) = if !full {
+            (height * 1.15, height)
+        } else {
+            let side = if height > width * 3.0 { width * 0.48 } else { width.min(height) * 0.22 };
+            (side, side)
+        };
+        let rows = (height / h).floor().max(1.0) as usize;
+        let fits = (width / w).floor().max(1.0) as usize;
+        let columns = count.div_ceil(rows).max(count.min(fits)).max(1);
+        let size = (columns.min(fits) as f32 * w, count.div_ceil(columns) as f32 * h);
+        let window = Rect::new((width - size.0) / 2.0, (height - size.1) / 2.0, size.0, size.1);
+        let overflow = columns as f32 * w - window.w;
+        let scroll = scroll.clamp(0.0, overflow);
+        let tiles = (0..count)
+            .map(|i| {
+                // What needs scrolling fills the visible part first.
+                let (x, y) = if overflow > 1.0 { (i / rows, i % rows) } else { (i % columns, i / columns) };
+                Rect::new(window.x + x as f32 * w - scroll, window.y + y as f32 * h, w, h)
+            })
+            .collect();
+        Self { tiles, window, overflow, upright: full, ..Self::default() }
+    }
+
+    /// The page buttons, or only dots, and the place they leave: beside them on a low strip, below them elsewhere.
+    fn tabs(width: f32, height: f32, full: bool, count: usize, dots: bool) -> (Vec<Rect>, Rect) {
+        let side = full && height > width * 3.0;
+        let (columns, w, h) = match (full, side, dots) {
+            (false, _, false) => (count.div_ceil(2), height * 0.9, height / 2.0),
+            (false, _, true) => (1, height * 0.2, height / count as f32),
+            (true, true, false) => (2, width / 2.0, width * 0.28),
+            (true, true, true) => (count, width / count as f32, width * 0.14),
+            (true, false, false) => (count, (width / count as f32).min(width.min(height) * 0.3), width.min(height) * 0.08),
+            (true, false, true) => (count, width.min(height) * 0.04, width.min(height) * 0.04),
+        };
+        let (wide, high) = (columns as f32 * w, count.div_ceil(columns) as f32 * h);
+        let left = if full { (width - wide) / 2.0 } else { 0.0 };
+        let tabs = (0..count).map(|i| Rect::new(left + (i % columns) as f32 * w, (i / columns) as f32 * h, w, h)).collect();
+        let rest = if full { Rect::new(0.0, high, width, height - high) } else { Rect::new(wide, 0.0, width - wide, height) };
+        (tabs, rest)
+    }
+
+    fn shift(&mut self, x: f32, y: f32) {
+        let one = [&mut self.cover, &mut self.title, &mut self.window];
+        let many = [&mut self.extras, &mut self.tiles, &mut self.cells];
+        for r in one.into_iter().chain(&mut self.buttons).chain(many.into_iter().flatten()) {
+            (r.x, r.y) = (r.x + x, r.y + y);
+        }
     }
 
     /// A cell's icon, its slider's line and the place for its number.
@@ -130,6 +190,12 @@ impl Places {
     }
 
     fn hit(&self, x: f32, y: f32) -> Hit {
+        if let Some(i) = self.tabs.iter().position(|r| r.contains(x, y)) {
+            return Hit::Tab(i);
+        }
+        if let Some(i) = self.tiles.iter().position(|r| r.contains(x, y) && self.window.contains(x, y)) {
+            return Hit::Tile(i);
+        }
         for (rect, button) in self.buttons.iter().zip([Button::Previous, Button::Play, Button::Next]) {
             if rect.contains(x, y) {
                 return Hit::Button(button);
@@ -158,6 +224,8 @@ impl Places {
 
 #[derive(Debug, PartialEq)]
 enum Hit {
+    Tab(usize),
+    Tile(usize),
     Button(Button),
     Extra(usize),
     Slider(usize),
@@ -170,21 +238,28 @@ enum Press {
     Maybe(Option<String>),
     /// Lifting here without moving mutes or unmutes.
     Icon(String),
+    /// Lifting here without moving does what the button is for.
+    Tile(usize),
     Slider(String),
+    /// Where it was scrolled before.
     Swipe(f32),
 }
 
 /// One device's controls.
 struct View {
     screen: Screen,
+    /// The music is 0, then the user's own.
+    page: usize,
     scroll: f32,
     press: Option<(Press, i32, i32)>,
     /// The last picture sent; empty while the strip is away.
     sent: Vec<u8>,
     touched: Instant,
     /// What `sent` shows, to skip drawing the same again.
-    shows: Option<(Track, Vec<Volume>, Vec<Extra>, f32)>,
+    shows: Option<Shows>,
 }
+
+type Shows = (Track, Vec<Volume>, Vec<Extra>, Pages, usize, Option<usize>, f32);
 
 #[derive(Default)]
 pub struct Strips {
@@ -192,6 +267,7 @@ pub struct Strips {
     track: Track,
     volumes: Vec<Volume>,
     extras: Extras,
+    pages: Option<Pages>,
     read: Option<Instant>,
     painter: Option<Painter>,
 }
@@ -216,6 +292,7 @@ impl Strips {
         for screen in screens {
             let view = self.views.entry(screen.id.clone()).or_insert_with(|| View {
                 screen: screen.clone(),
+                page: 0,
                 scroll: 0.0,
                 press: None,
                 sent: vec![],
@@ -244,12 +321,17 @@ impl Strips {
             if view.screen.hide && view.touched.elapsed() > AWAY {
                 continue;
             }
-            let shows = (self.track.clone(), self.volumes.clone(), self.extras.shown.clone(), view.scroll);
+            let pages = self.pages.get_or_insert_with(Pages::read);
+            view.page = view.page.min(pages.of(&view.screen.id).len());
+            let shows = (
+                self.track.clone(), self.volumes.clone(), self.extras.shown.clone(),
+                pages.clone(), view.page, view.pressed(), view.scroll,
+            );
             if view.shows.as_ref() == Some(&shows) && !view.sent.is_empty() {
                 continue;
             }
             let started = Instant::now();
-            let picture = view.draw(painter, &self.track, &self.volumes, &self.extras.shown).map_err(|e| e.message())?;
+            let picture = view.draw(painter, &self.track, &self.volumes, &self.extras.shown, pages).map_err(|e| e.message())?;
             // A failed send is drawn again in full.
             let before = std::mem::take(&mut view.sent);
             if let Some((first, rows)) = changed(&before, &picture, view.screen.width as usize * 4) {
@@ -266,8 +348,11 @@ impl Strips {
     fn look(&mut self) {
         self.track = media::track().unwrap_or_default();
         if let Ok(volumes) = media::volumes() {
-            self.volumes = volumes;
+            let hidden = system::setting(media::HIDDEN);
+            let hidden = |key: &str| hidden.split('|').any(|name| name == media::file(key));
+            self.volumes = volumes.into_iter().filter(|v| v.key == PC || !hidden(&v.key)).collect();
         }
+        self.pages = Some(Pages::read());
         self.extras.look();
         self.read = Some(Instant::now());
     }
@@ -283,7 +368,10 @@ impl Strips {
             _ if was_away => return,
             _ => view.touched = Instant::now(),
         }
-        let places = view.places(self.volumes.len(), self.extras.shown.len());
+        let pages = self.pages.get_or_insert_with(Pages::read);
+        let own = pages.of(&tap.id);
+        view.page = view.page.min(own.len());
+        let places = view.places(self.volumes.len(), self.extras.shown.len(), pages);
         let (x, y) = (tap.x as f32, tap.y as f32);
         let set = |volumes: &mut [Volume], key: &str| {
             if let Some(i) = volumes.iter().position(|v| v.key == key) {
@@ -298,6 +386,11 @@ impl Strips {
             "down" if tap.finger == 3 => {}
             "down" => {
                 let press = match places.hit(x, y) {
+                    Hit::Tab(i) => {
+                        (view.page, view.scroll) = (i, 0.0);
+                        return;
+                    }
+                    Hit::Tile(i) => Press::Tile(i),
                     Hit::Button(button) => {
                         let _ = media::press(button);
                         if button == Button::Play {
@@ -324,7 +417,7 @@ impl Strips {
             }
             "move" => {
                 let Some((press, from_x, from_y)) = &mut view.press else { return };
-                if let Press::Maybe(_) | Press::Icon(_) = press {
+                if let Press::Maybe(_) | Press::Icon(_) | Press::Tile(_) = press {
                     let (dx, dy) = ((tap.x - *from_x).abs(), (tap.y - *from_y).abs());
                     if dx.max(dy) < SWIPE {
                         return;
@@ -339,7 +432,7 @@ impl Strips {
                     Press::Swipe(from) => {
                         view.scroll = (*from - (tap.x - *from_x) as f32).clamp(0.0, places.overflow);
                     }
-                    Press::Maybe(_) | Press::Icon(_) => {}
+                    Press::Maybe(_) | Press::Icon(_) | Press::Tile(_) => {}
                 }
             }
             "up" => match view.press.take() {
@@ -347,6 +440,28 @@ impl Strips {
                 Some((Press::Icon(key), ..)) => {
                     if let Some(volume) = self.volumes.iter_mut().find(|v| v.key == key) {
                         let _ = volume.mute(!volume.muted);
+                    }
+                }
+                Some((Press::Tile(i), ..)) => {
+                    let page = view.page.checked_sub(1).and_then(|p| own.get(p));
+                    if let Some(button) = page.and_then(|p| p.buttons.get(i)) {
+                        pages::press(button);
+                    }
+                }
+                // Past the end of what scrolls comes the next page.
+                Some((Press::Swipe(from), from_x, from_y)) if pages.swipe => {
+                    let (dx, dy) = (tap.x - from_x, tap.y - from_y);
+                    let page = if dx.abs() < TURN.max(dy.abs()) {
+                        view.page
+                    } else if dx > 0 && from < 1.0 {
+                        view.page.saturating_sub(1)
+                    } else if dx < 0 && from > places.overflow - 1.0 {
+                        (view.page + 1).min(own.len())
+                    } else {
+                        view.page
+                    };
+                    if page != view.page {
+                        (view.page, view.scroll) = (page, 0.0);
                     }
                 }
                 _ => {}
@@ -358,9 +473,29 @@ impl Strips {
 }
 
 impl View {
-    fn places(&self, volumes: usize, extras: usize) -> Places {
-        let s = &self.screen;
-        Places::new(s.width as f32, s.height as f32, s.all || s.height > s.width, volumes, extras, self.scroll)
+    fn places(&self, volumes: usize, extras: usize, pages: &Pages) -> Places {
+        let (width, height) = (self.screen.width as f32, self.screen.height as f32);
+        let full = self.screen.all || height > width;
+        let own = pages.of(&self.screen.id);
+        let (tabs, rest) = if own.is_empty() {
+            (vec![], Rect::new(0.0, 0.0, width, height))
+        } else {
+            Places::tabs(width, height, full, own.len() + 1, !pages.tabs)
+        };
+        let mut places = match self.page.checked_sub(1).and_then(|p| own.get(p)) {
+            Some(page) => Places::grid(rest.w, rest.h, full, page.buttons.len(), self.scroll),
+            None => Places::new(rest.w, rest.h, full, volumes, extras, self.scroll),
+        };
+        places.shift(rest.x, rest.y);
+        Places { tabs, ..places }
+    }
+
+    /// The tile under the finger.
+    fn pressed(&self) -> Option<usize> {
+        match self.press {
+            Some((Press::Tile(i), ..)) => Some(i),
+            _ => None,
+        }
     }
 
     fn leave(&mut self, engine: &Engine) {
@@ -370,9 +505,31 @@ impl View {
         self.touched = Instant::now().checked_sub(AWAY * 2).unwrap_or(self.touched);
     }
 
-    fn draw(&self, p: &mut Painter, track: &Track, volumes: &[Volume], extras: &[Extra]) -> windows::core::Result<Vec<u8>> {
-        let places = self.places(volumes.len(), extras.len());
+    fn draw(
+        &self, p: &mut Painter, track: &Track, volumes: &[Volume], extras: &[Extra], pages: &Pages,
+    ) -> windows::core::Result<Vec<u8>> {
+        let places = self.places(volumes.len(), extras.len(), pages);
+        let own = pages.of(&self.screen.id);
         p.begin(self.screen.width, self.screen.height)?;
+        for (i, tab) in places.tabs.iter().enumerate() {
+            let on = i == self.page;
+            if !pages.tabs {
+                let radius = tab.w.min(tab.h) * 0.22;
+                p.dot(tab.x + tab.w / 2.0, tab.y + tab.h / 2.0, radius, if on { WHITE } else { DIM })?;
+                continue;
+            }
+            let gap = tab.h * 0.07;
+            let inside = Rect::new(tab.x + gap, tab.y + gap, tab.w - gap * 2.0, tab.h - gap * 2.0);
+            p.fill(inside, inside.h * 0.25, if on { BLUE } else { DIM })?;
+            let name = if i == 0 { "Music" } else { own[i - 1].name.as_str() };
+            let words = Rect::new(inside.x + gap * 2.0, inside.y, inside.w - gap * 4.0, inside.h);
+            p.text(name, words, inside.h * 0.36, if on { BACK } else { WHITE }, true)?;
+        }
+        if let Some(page) = self.page.checked_sub(1).and_then(|i| own.get(i)) {
+            self.draw_page(p, page, &places)?;
+            self.draw_more(p, &places)?;
+            return p.finish();
+        }
         p.cover(places.cover, track)?;
         let title = places.title;
         let empty = track.title.is_empty() && track.artist.is_empty();
@@ -441,13 +598,50 @@ impl View {
                 p.unclip();
             }
         }
-        // More to swipe to.
+        self.draw_more(p, &places)?;
+        p.finish()
+    }
+
+    fn draw_page(&self, p: &mut Painter, page: &pages::Page, places: &Places) -> windows::core::Result<()> {
+        if page.buttons.is_empty() {
+            let (w, h) = (self.screen.width as f32, self.screen.height as f32);
+            let size = (h * 0.2).min(w * 0.04).max(18.0);
+            return p.text("Add buttons in Second Screen on the PC", Rect::new(0.0, 0.0, w, h), size, GREY, true);
+        }
+        p.clip(places.window);
+        for (i, (tile, button)) in places.tiles.iter().zip(&page.buttons).enumerate() {
+            if tile.right() <= places.window.x || tile.x >= places.window.right() {
+                continue;
+            }
+            let part = |x: f32, y: f32, w: f32, h: f32| {
+                Rect::new(tile.x + tile.w * x, tile.y + tile.h * y, tile.w * w, tile.h * h)
+            };
+            p.fill(part(0.04, 0.04, 0.92, 0.92), tile.h * 0.12, if self.pressed() == Some(i) { BLUE } else { DIM })?;
+            let side = tile.h * 0.44;
+            let icon = Rect::new(tile.x + (tile.w - side) / 2.0, tile.y + tile.h * 0.15, side, side);
+            match &button.does {
+                Does::Keys(_) => p.symbol("\u{E765}", icon, WHITE)?,
+                Does::Open(what) if what.contains("://") => p.symbol("\u{E774}", icon, WHITE)?,
+                Does::Open(what) => {
+                    if !p.picture_of(what, icon)? {
+                        p.symbol("\u{E8A7}", icon, WHITE)?;
+                    }
+                }
+            }
+            p.text(&button.name, part(0.09, 0.66, 0.82, 0.24), tile.h * 0.135, WHITE, true)?;
+        }
+        p.unclip();
+        Ok(())
+    }
+
+    /// Marks where there is more to swipe to.
+    fn draw_more(&self, p: &Painter, places: &Places) -> windows::core::Result<()> {
         for (more, x) in [(self.scroll > 1.0, places.window.x), (self.scroll < places.overflow - 1.0, places.window.right() - 6.0)] {
             if more {
                 p.fill(Rect::new(x, places.window.y + places.window.h * 0.3, 6.0, places.window.h * 0.4), 3.0, GREY)?;
             }
         }
-        p.finish()
+        Ok(())
     }
 }
 
@@ -498,8 +692,10 @@ mod tests {
     fn an_icon_mutes_on_a_tap_and_its_slider_brings_the_sound_back() {
         let mut strips = Strips { volumes: media::examples(), ..Default::default() };
         let screen = Screen { id: "s".into(), width: 2360, height: 200, all: false, hide: false };
-        let view = View { screen, scroll: 0.0, press: None, sent: vec![0], touched: Instant::now(), shows: None };
-        let places = view.places(strips.volumes.len(), 0);
+        let view = View { screen, page: 0, scroll: 0.0, press: None, sent: vec![0], touched: Instant::now(), shows: None };
+        let none = Pages::parse("");
+        let places = view.places(strips.volumes.len(), 0, &none);
+        strips.pages = Some(none);
         strips.views.insert("s".into(), view);
         let (icon, line, _) = places.parts(places.cells[0]);
         let (x, y) = ((icon.x + icon.w / 2.0) as i32, (icon.y + icon.h / 2.0) as i32);
@@ -542,6 +738,70 @@ mod tests {
     }
 
     #[test]
+    fn own_pages_open_by_a_tap_or_a_swipe() {
+        for (width, height, all) in
+            [(2360, 200, false), (1640, 130, false), (2360, 1640, true), (1178, 2556, true), (2556, 1178, true), (288, 1640, false)]
+        {
+            for tabs in [true, false] {
+                let mut strips = Strips { volumes: media::examples(), pages: Some(pages::examples(tabs)), ..Default::default() };
+                let screen = Screen { id: "s".into(), width, height, all, hide: false };
+                let view = View { screen, page: 0, scroll: 0.0, press: None, sent: vec![0], touched: Instant::now(), shows: None };
+                strips.views.insert("s".into(), view);
+                let places = |strips: &Strips| {
+                    strips.views["s"].places(strips.volumes.len(), 0, strips.pages.as_ref().unwrap())
+                };
+                let go = |strips: &mut Strips, kind: &str, x: f32, y: f32| {
+                    strips.tap(&Tap { id: "s".into(), kind: kind.into(), finger: 1, x: x as i32, y: y as i32 });
+                    strips.views["s"].page
+                };
+                let middle = |r: Rect| (r.x + r.w / 2.0, r.y + r.h / 2.0);
+                // The page buttons cover nothing, and the music stays on the screen.
+                let music = places(&strips);
+                assert_eq!(music.tabs.len(), 3);
+                for r in music.cells.iter().chain(&music.buttons).chain([&music.cover]) {
+                    assert!(r.right() <= width as f32 + 0.1 && r.bottom() <= height as f32 + 0.1);
+                    for tab in &music.tabs {
+                        assert!(tab.right() <= r.x + 0.1 || tab.bottom() <= r.y + 0.1, "{width}x{height}: a page button covers something");
+                    }
+                }
+                let (x, y) = middle(music.tabs[1]);
+                assert_eq!(go(&mut strips, "down", x, y), 1);
+                let games = places(&strips);
+                assert_eq!((games.tiles.len(), games.cells.len()), (5, 0));
+                for (i, tile) in games.tiles.iter().enumerate() {
+                    let (x, y) = middle(*tile);
+                    assert_eq!(games.hit(x, y), Hit::Tile(i));
+                    assert!(tile.x >= -0.1 && tile.right() <= width as f32 + 0.1 && tile.bottom() <= height as f32 + 0.1);
+                }
+                // Swiping over a button turns the page instead of pressing it.
+                let (x, y) = middle(games.tiles[1]);
+                let swipe = |strips: &mut Strips, by: f32| {
+                    go(strips, "down", x, y);
+                    go(strips, "move", x + by, y);
+                    assert!(strips.views["s"].pressed().is_none());
+                    go(strips, "up", x + by, y)
+                };
+                assert_eq!(swipe(&mut strips, -100.0), 2);
+                assert_eq!(swipe(&mut strips, 100.0), 1);
+                assert_eq!(swipe(&mut strips, 100.0), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_page_scrolls_before_it_turns() {
+        let places = Places::grid(2000.0, 200.0, false, 40, 0.0);
+        assert!(places.overflow > 0.0);
+        let end = Places::grid(2000.0, 200.0, false, 40, 1e9);
+        assert!((end.tiles[39].right() - end.window.right()).abs() < 1.0);
+        // The first ones are in sight, whatever the shape.
+        let side = Places::grid(288.0, 1400.0, true, 40, 0.0);
+        assert!((0..20).all(|i| side.tiles[i].right() <= side.window.right() + 0.1 && side.tiles[i].bottom() <= 1400.0));
+        // Out of sight can't be pressed.
+        assert_eq!(end.hit(end.tiles[0].x + 5.0, 100.0), Hit::Nothing);
+    }
+
+    #[test]
     fn only_changed_rows_are_sent() {
         let before = [0u8; 40];
         let mut now = before;
@@ -569,15 +829,18 @@ mod tests {
             [("strip", 2360, 200, false), ("side", 288, 1640, false), ("pad", 2360, 1640, true), ("phone", 2556, 1178, true), ("upright", 1640, 2360, true)]
         {
             let screen = Screen { id: String::new(), width, height, all, hide: false };
-            let view = View { screen, scroll: 0.0, press: None, sent: vec![], touched: Instant::now(), shows: None };
-            let started = Instant::now();
-            let picture = view.draw(&mut painter, &track, &volumes, &extras).unwrap();
-            println!("{name}: {:?}, again {:?}", started.elapsed(), {
-                let again = Instant::now();
-                view.draw(&mut painter, &track, &volumes, &extras).unwrap();
-                again.elapsed()
-            });
-            std::fs::write(format!("{name}-{width}x{height}.rgba"), picture).unwrap();
+            for (page, tabs) in [(0, true), (1, true), (2, false)] {
+                let (screen, pages) = (screen.clone(), pages::examples(tabs));
+                let view = View { screen, page, scroll: 0.0, press: None, sent: vec![], touched: Instant::now(), shows: None };
+                let started = Instant::now();
+                let picture = view.draw(&mut painter, &track, &volumes, &extras, &pages).unwrap();
+                println!("{name} {page}: {:?}, again {:?}", started.elapsed(), {
+                    let again = Instant::now();
+                    view.draw(&mut painter, &track, &volumes, &extras, &pages).unwrap();
+                    again.elapsed()
+                });
+                std::fs::write(format!("{name}{page}-{width}x{height}.rgba"), picture).unwrap();
+            }
         }
     }
 }

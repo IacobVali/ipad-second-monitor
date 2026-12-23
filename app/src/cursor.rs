@@ -368,7 +368,7 @@ fn show_pointer() {
 }
 
 /// Marks our own mouse events.
-const NUDGE: usize = 0x5353_0001;
+pub const NUDGE: usize = 0x5353_0001;
 
 /// Call a few times a second.
 pub fn tick() {

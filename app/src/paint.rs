@@ -3,14 +3,16 @@ use crate::media::{self, Button, Track};
 use std::collections::HashMap;
 use windows::{
     Win32::{
+        Foundation::SIZE,
         Graphics::{
+            Gdi::DeleteObject,
             Direct2D::{Common::*, *},
             DirectWrite::*,
             Imaging::*,
         },
         System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
         UI::{
-            Shell::SHDefExtractIconW,
+            Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SHDefExtractIconW, SIIGBF_ICONONLY},
             WindowsAndMessaging::{DestroyIcon, HICON},
         },
     },
@@ -18,7 +20,7 @@ use windows::{
 };
 use windows::Foundation::Numerics::Vector2;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
     pub x: f32,
     pub y: f32,
@@ -52,7 +54,7 @@ const fn color(rgb: u32) -> D2D1_COLOR_F {
         a: 1.0,
     }
 }
-const BACK: D2D1_COLOR_F = color(0x14171F);
+pub const BACK: D2D1_COLOR_F = color(0x14171F);
 pub const WHITE: D2D1_COLOR_F = color(0xEEF1F7);
 pub const GREY: D2D1_COLOR_F = color(0xA3ABBC);
 pub const DIM: D2D1_COLOR_F = color(0x3A4152);
@@ -275,6 +277,32 @@ impl Painter {
         match self.icons.get(&key) {
             Some(Some((faded, icon))) => self.picture(if grey { faded } else { icon }, rect),
             _ => self.fill(rect, rect.w * 0.2, DIM),
+        }
+    }
+
+    /// The icon of anything Windows can open: an app of any kind, a file or a folder. False without one.
+    pub fn picture_of(&mut self, what: &str, rect: Rect) -> Result<bool> {
+        let key = format!("{what}\n{}", rect.w);
+        if !self.icons.contains_key(&key) {
+            let icon = self.read_picture_of(what, rect.w).ok().map(|icon| (icon.clone(), icon));
+            self.icons.insert(key.clone(), icon);
+        }
+        match self.icons.get(&key) {
+            Some(Some((_, icon))) => self.picture(icon, rect).map(|()| true),
+            _ => Ok(false),
+        }
+    }
+
+    fn read_picture_of(&self, what: &str, side: f32) -> Result<IWICBitmapSource> {
+        unsafe {
+            let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(what), None)?;
+            let size = side.round().max(1.0) as i32;
+            let icon = item.GetImage(SIZE { cx: size, cy: size }, SIIGBF_ICONONLY)?;
+            let picture = self.wic
+                .CreateBitmapFromHBITMAP(icon, Default::default(), WICBitmapUsePremultipliedAlpha)
+                .and_then(|p| self.fit(&p.cast()?, side));
+            let _ = DeleteObject(icon.into());
+            picture
         }
     }
 

@@ -1,0 +1,69 @@
+//! Home and Away: each remembers the hotspot, where the sound plays and how the controls look.
+use crate::{engine::{Device, EDGES, Engine, Result, Strip}, system};
+use serde_json::{Value, json};
+
+pub const NAMES: [&str; 2] = ["Home", "Away"];
+const KEPT: [&str; 2] = ["place-home", "place-away"];
+
+pub fn now() -> usize {
+    (system::setting("place") == "away") as usize
+}
+
+fn keep(devices: &[Device]) -> String {
+    let strip = |d: &Device| (d.id.clone(), json!([d.strip.percent, d.strip.edge, d.strip.hide]));
+    let strips: serde_json::Map<_, _> = devices.iter().map(strip).collect();
+    json!({"hotspot": system::setting("hotspot"), "sound": system::setting("sound"), "strips": strips}).to_string()
+}
+
+/// The controls a device had there, if they were different.
+fn change(kept: &Value, d: &Device) -> Option<Strip> {
+    let [percent, edge, hide] = kept["strips"][&d.id].as_array()?.as_slice() else { return None };
+    let strip = Strip {
+        percent: percent.as_u64()? as u32,
+        edge: EDGES.into_iter().find(|e| edge == e)?,
+        hide: hide.as_bool()?,
+    };
+    (strip != d.strip).then_some(strip)
+}
+
+/// Goes to a place and brings back what it had; the first time, everything stays as it is.
+pub fn go(to: usize) -> Result<()> {
+    let from = now();
+    if to == from {
+        return Ok(());
+    }
+    let engine = Engine::new()?;
+    let devices = engine.devices()?;
+    system::set_setting(KEPT[from], &keep(&devices));
+    if let Ok(kept) = serde_json::from_str::<Value>(&system::setting(KEPT[to])) {
+        for d in &devices {
+            if let Some(strip) = change(&kept, d) {
+                engine.save_strip(&d.id, &strip)?;
+            }
+        }
+        for name in ["hotspot", "sound"] {
+            system::set_setting(name, kept[name].as_str().unwrap_or_default());
+        }
+    }
+    // Last: whoever sees the new place also sees its settings.
+    system::set_setting("place", if to == 1 { "away" } else { "" });
+    engine.route_sound(&devices)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_brings_back_only_what_differs() {
+        let mut d = Device::default();
+        d.id = "1".into();
+        let kept: Value = serde_json::from_str(&keep(&[d.clone()])).unwrap();
+        assert!(change(&kept, &d).is_none());
+        d.strip = Strip { percent: 20, edge: "left", hide: true };
+        assert!(change(&kept, &d).is_some_and(|s| s == Strip::default()));
+        // A device added since then keeps its own.
+        d.id = "2".into();
+        assert!(change(&kept, &d).is_none());
+    }
+}

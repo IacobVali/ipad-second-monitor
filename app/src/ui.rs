@@ -1,5 +1,5 @@
 //! The window.
-use crate::{discord, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, soundtest,
+use crate::{discord, editor::Editor, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, place, soundtest,
     system, tray, update::{self, Update}};
 use eframe::egui::{self, RichText};
 use std::{
@@ -14,6 +14,23 @@ const EXTRAS: [(&str, &str, &str); 3] = [
     (extras::DISCORD, "Discord mute and deafen", "Shown while Discord is open."),
     (extras::TEAMSPEAK, "TeamSpeak mute and deafen", "Shown while TeamSpeak 3 is open. Works while you're on a server."),
     (extras::LOCK, "Lock this PC", ""),
+];
+
+/// Where Moonlight is, and the camera's code for that address.
+const STORES: [(&str, &str, &[u64]); 2] = [
+    ("iPad or iPhone", "https://apps.apple.com/app/id1000551566", &[
+        0x1fc23f7f, 0x104d6541, 0x174f595d, 0x174f345d, 0x174fa45d, 0x10533241, 0x1fd5557f, 0x12f00,
+        0x12dd82a0, 0x159ccde9, 0x14d616ee, 0x1091f1c6, 0x19cb49eb, 0x4bf1f80, 0x8f11c7f, 0x617a92a,
+        0x145fdda2, 0x72f4969, 0x17ed9853, 0x3bcbde3, 0x11c941f4, 0x178317, 0x1fccc552, 0x1057a51d,
+        0x174149f3, 0x1753585e, 0x1745cb9d, 0x104c2b82, 0x1fd09d1a,
+    ]),
+    ("Android", "https://play.google.com/store/apps/details?id=com.limelight", &[
+        0x1fde8fa7f, 0x10509c641, 0x17410475d, 0x175c6835d, 0x1745c255d, 0x104c5f941, 0x1fd55557f, 0x190d600,
+        0x16e75ca4b, 0x73f1736f, 0x84b4d77b, 0xaaef502a, 0x18c92a7b8, 0x13b50292a, 0x155f5695c, 0x159f71ec4,
+        0x17cc93ddc, 0x1596a8759, 0x1be171076, 0x62a386d1, 0x9e72e92e, 0x10b15f349, 0x5ac5f67, 0x809552b9,
+        0x1178ca5f1, 0x1a76b1a, 0x1fdf12b50, 0x105b71f1e, 0x174987ff5, 0x175920429, 0x175dfd664, 0x1047fc5b1,
+        0x1fd70ca94,
+    ]),
 ];
 
 /// Two overlapping screens for the window and the tray; icon.ico is the same picture for the file itself.
@@ -43,6 +60,10 @@ struct State {
     /// Mbps going to each device now.
     rates: HashMap<String, f64>,
     hotspot: bool,
+    /// Home or Away.
+    place: usize,
+    /// The programs with a slider now.
+    programs: Vec<String>,
     update: Option<Update>,
     updating: bool,
     /// Waiting for the user's OK in Discord.
@@ -64,6 +85,7 @@ enum Action {
     /// Ends the sound test, with the bitrate to keep or none to change nothing.
     Tried { id: String, keep: Option<u32> },
     NoLimit(String),
+    Place(usize),
 }
 
 /// A running sound test.
@@ -101,6 +123,7 @@ fn act(action: Action) -> Result<()> {
         }
         Action::Taps(id, off) => engine.save_taps(&id, off),
         Action::NoLimit(id) => engine.save_bitrate(&id, None),
+        Action::Place(to) => place::go(to),
     }
 }
 
@@ -110,6 +133,8 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
     loop {
         let refresh = (|| -> Result<()> {
             let engine = Engine::new()?;
+            // Before the devices: a new place is saved after what it changes.
+            let place = place::now();
             let (devices, requests) = (engine.devices()?, engine.requests()?);
             // Addresses change when a hotspot or another Wi-Fi comes up.
             let addresses = engine.addresses()?;
@@ -121,7 +146,7 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
                     s.rates.insert(d.id.clone(), mbit / now.duration_since(at).as_secs_f64().max(0.1));
                 }
             }
-            s.hotspot = hotspot;
+            (s.hotspot, s.place) = (hotspot, place);
             (s.devices, s.requests, s.addresses) = (devices, requests, addresses);
             Ok(())
         })();
@@ -176,6 +201,10 @@ enum Page {
     Add,
     /// Setting up Discord's buttons.
     Discord,
+    /// The controls' own pages.
+    Pages,
+    /// Which programs get a slider.
+    Sliders,
     /// One device's settings.
     Device(String),
 }
@@ -194,6 +223,13 @@ struct App {
     /// The Client ID and Secret being typed.
     discord: (String, String),
     want_hotspot: bool,
+    /// The place all of this belongs to.
+    place: usize,
+    editor: Editor,
+    /// The programs without a slider.
+    hidden: Vec<String>,
+    /// Which of `STORES` shows its code.
+    store: usize,
     /// The controls' settings being changed, by device.
     strips: HashMap<String, Strip>,
     /// The taps switch as last clicked, by device.
@@ -543,7 +579,13 @@ impl App {
         self.back(ui, "Add a device");
         look::card(ui, false, |ui| {
             look::name(ui, "1. Get Moonlight");
-            ui.label("Install Moonlight on the device, from the App Store or Google Play.");
+            ui.label("Point the device's camera at this code to get Moonlight, the free app that shows the screen.");
+            if let Some(i) = look::choices(ui, &STORES.map(|(name, ..)| name.to_owned()), 2, Some(self.store)) {
+                self.store = i;
+            }
+            let (name, address, rows) = STORES[self.store];
+            ui.vertical_centered(|ui| look::code(ui, rows, &format!("Code for Moonlight on {name}: {address}")));
+            look::note(ui, "Or search for Moonlight Game Streaming in the App Store or Google Play.");
         });
         look::card(ui, false, |ui| {
             look::name(ui, "2. Join the same network");
@@ -569,6 +611,66 @@ impl App {
             look::name(ui, "4. Type the PIN here");
             ui.label("Moonlight shows a PIN, and this window asks for it.");
             ui.label("Then open \"Second Display\", \"Controls\" or \"Display + Controls\" in Moonlight.");
+        });
+    }
+
+    /// Which programs get a slider.
+    fn sliders(&mut self, ui: &mut egui::Ui, s: &State) {
+        self.back(ui, "Volume sliders");
+        look::card(ui, false, |ui| {
+            look::note(ui, "Programs with sound that is open now, and the ones you turned off. This PC always has its slider.");
+            let mut names: Vec<_> = s.programs.iter().chain(&self.hidden).cloned().collect();
+            names.sort();
+            names.dedup();
+            ui.spacing_mut().item_spacing.y = 14.0;
+            for name in names {
+                let mut on = !self.hidden.contains(&name);
+                if look::switch(ui, &mut on, name.trim_end_matches(".exe"), "") {
+                    self.hidden.retain(|h| *h != name);
+                    if !on {
+                        self.hidden.push(name);
+                    }
+                    system::set_setting(media::HIDDEN, &self.hidden.join("|"));
+                }
+            }
+        });
+    }
+
+    fn read_programs(&self, ctx: &egui::Context) {
+        let (state, ctx) = (self.state.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let programs = media::volumes().unwrap_or_default();
+            let names = programs.iter().filter(|v| v.key != media::PC).map(|v| media::file(&v.key)).collect();
+            state.lock().unwrap().programs = names;
+            ctx.request_repaint();
+        });
+    }
+
+    fn controls(&mut self, ui: &mut egui::Ui) {
+        look::section(ui, "The controls");
+        look::card(ui, false, |ui| {
+            ui.spacing_mut().item_spacing.y = 14.0;
+            let line = |ui: &mut egui::Ui, text: &str, about: &str| {
+                let words = |ui: &mut egui::Ui| {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.label(text);
+                        look::note(ui, about);
+                    });
+                };
+                look::row(ui, words, |ui| {
+                    let button = ui.button("Change");
+                    button.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, format!("Change: {text}")));
+                    button.clicked()
+                })
+            };
+            if line(ui, "Pages", "Your own buttons for apps, shortcuts and websites.") {
+                (self.editor, self.page) = (Editor::new(), Page::Pages);
+            }
+            if line(ui, "Volume sliders", "Choose which programs have one.") {
+                self.read_programs(ui.ctx());
+                self.page = Page::Sliders;
+            }
         });
     }
 
@@ -656,6 +758,13 @@ impl App {
         look::section(ui, "This PC");
         look::card(ui, false, |ui| {
             ui.spacing_mut().item_spacing.y = 14.0;
+            // A sound test has the sound for a moment, which must not be remembered.
+            let free = s.running && self.test.is_none();
+            let place = ui.add_enabled_ui(free, |ui| look::choices(ui, &place::NAMES.map(String::from), 2, Some(self.place)));
+            if let Some(to) = place.inner {
+                self.send(Action::Place(to));
+            }
+            look::note(ui, "Each place remembers the hotspot, where the sound plays and how the controls look.");
             if look::switch(ui, &mut self.autostart, "Start with Windows", "")
                 && let Err(e) = system::start_with_windows(self.autostart)
             {
@@ -694,6 +803,12 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let s = self.state.lock().unwrap().clone();
+        if s.running && s.place != self.place {
+            // Changed here or from the icon near the clock.
+            (self.place, self.sound) = (s.place, system::setting("sound"));
+            self.want_hotspot = system::setting("hotspot") == "on";
+            self.strips.clear();
+        }
         let margin = egui::Margin { left: 20, right: 6, top: 16, bottom: 0 };
         let frame = egui::Frame::central_panel(ui.style()).inner_margin(margin);
         egui::CentralPanel::default().frame(frame).show(ui, |ui| {
@@ -702,6 +817,8 @@ impl eframe::App for App {
                 Page::Add => "add",
                 Page::Device(id) => id,
                 Page::Discord => "discord",
+                Page::Pages => "pages",
+                Page::Sliders => "sliders",
             }).show(ui, |ui| {
                 // Beside the scroll bar, and not wider than reads well.
                 ui.set_max_width((ui.available_width() - 14.0).min(760.0));
@@ -726,6 +843,11 @@ impl eframe::App for App {
                     match (&self.page, device) {
                         (Page::Add, _) => self.add(ui, &s),
                         (Page::Discord, _) => self.set_up_discord(ui, &s),
+                        (Page::Sliders, _) => self.sliders(ui, &s),
+                        (Page::Pages, _) => {
+                            self.back(ui, "Pages");
+                            self.editor.ui(ui, &s.devices);
+                        }
                         (_, Some(d)) => self.device(ui, &s, d),
                         _ => {
                             self.page = Page::Main;
@@ -740,6 +862,7 @@ impl eframe::App for App {
                     });
                 }
                 if !s.running || self.page == Page::Main {
+                    self.controls(ui);
                     self.extra_buttons(ui);
                     self.this_pc(ui, &s);
                     let quit = look::row(ui, |ui| look::note(ui, format!("Version {}", update::VERSION)), |ui| {
@@ -793,6 +916,10 @@ pub fn run() {
             discord: Default::default(),
             keep_focus: !system::setting("keep-taps-focus").is_empty(),
             want_hotspot: system::setting("hotspot") == "on",
+            place: place::now(),
+            editor: Editor::new(),
+            hidden: system::setting(media::HIDDEN).split('|').filter(|h| !h.is_empty()).map(Into::into).collect(),
+            store: 0,
             strips: HashMap::new(),
             taps: HashMap::new(),
             test: None,

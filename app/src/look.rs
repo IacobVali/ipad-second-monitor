@@ -12,6 +12,8 @@ pub const MORE: &str = "\u{E712}";
 pub const BACK: &str = "\u{E72B}";
 pub const COPY: &str = "\u{E8C8}";
 pub const POWER: &str = "\u{E7E8}";
+pub const DELETE: &str = "\u{E74D}";
+pub const UP: &str = "\u{E70E}";
 
 pub struct Palette {
     back: Color32,
@@ -127,6 +129,22 @@ fn load(fonts: &mut FontDefinitions, file: &str) -> bool {
     let y_offset_factor = if file.starts_with("segoeui") || file.starts_with("seguisb") { 0.0 } else { 0.14 };
     let tweak = FontTweak { y_offset_factor, ..Default::default() };
     data.map(|data| fonts.font_data.insert(file.into(), FontData::from_owned(data).tweak(tweak).into())).is_ok()
+}
+
+/// A code for the camera, one number per row of dots.
+pub fn code(ui: &mut Ui, rows: &[u64], about: &str) {
+    const DOT: f32 = 5.0;
+    let count = rows.len();
+    // Cameras need four empty dots around it.
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat((count + 8) as f32 * DOT), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Image, true, about));
+    ui.painter().rect_filled(rect, 8.0, Color32::WHITE);
+    for (y, row) in rows.iter().enumerate() {
+        for x in (0..count).filter(|x| row >> (count - 1 - x) & 1 == 1) {
+            let at = rect.min + vec2((x + 4) as f32, (y + 4) as f32) * DOT;
+            ui.painter().rect_filled(egui::Rect::from_min_size(at, Vec2::splat(DOT)), 0.0, Color32::BLACK);
+        }
+    }
 }
 
 pub fn title(ui: &mut Ui, text: &str) {
