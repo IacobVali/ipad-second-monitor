@@ -54,7 +54,8 @@ Turn them on under **Extra buttons in the controls**; they show at once.
 
 - **Discord** needs a key for each button, once: in Discord's **Settings → Keybinds**, add **Toggle Mute**, click
   **Record Keybind**, and tap the Discord microphone on your device. Do the same with **Toggle Deafen** and the headphones.
-  Discord doesn't tell other programs whether you're muted, so these buttons don't show it.
+  To also see when you're muted, connect the app to Discord under **Set up Discord**. Discord tells that only to an
+  application of your own, which is free: the app shows the steps. Its ID and secret are saved only on your PC.
 - **TeamSpeak 3** needs nothing else: its buttons work while you're on a server and show what's muted. If they stay grey there,
   turn on **ClientQuery** in TeamSpeak's **Tools → Options → Addons**.
 

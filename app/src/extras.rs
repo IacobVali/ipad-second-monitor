@@ -1,5 +1,5 @@
 //! Extra buttons in the controls: mute and deafen for voice chat, and locking the PC.
-use crate::{media, system};
+use crate::{discord, media, system};
 use std::{
     io::{BufRead, BufReader, Error, ErrorKind, Result, Write},
     net::{SocketAddr, TcpStream},
@@ -38,7 +38,7 @@ pub struct Extra {
     pub kind: Kind,
     /// Whose icon it carries.
     pub program: String,
-    /// Whether it is muted now. Discord tells nobody; TeamSpeak only while on a server.
+    /// Whether it is muted now. Discord tells only when connected; TeamSpeak only while on a server.
     pub muted: Option<bool>,
 }
 
@@ -63,7 +63,8 @@ impl Extras {
         };
         if on(DISCORD) {
             let program = running(&["discord.exe", "discordptb.exe", "discordcanary.exe"]);
-            pair(program, [Kind::DiscordMic, Kind::DiscordSound], [None; 2]);
+            let muted = if program.is_some() { discord::muted() } else { None };
+            pair(program, [Kind::DiscordMic, Kind::DiscordSound], muted.map_or([None; 2], |m| m.map(Some)));
         }
         let speak = if on(TEAMSPEAK) { running(&["ts3client_win64.exe", "ts3client_win32.exe"]) } else { None };
         let muted = if speak.is_some() { Self::ask(&mut self.speak, &mut self.failed) } else { None };

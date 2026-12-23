@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod audio;
 mod cursor;
+mod discord;
 mod display;
 mod engine;
 mod extras;

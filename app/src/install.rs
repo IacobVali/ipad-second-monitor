@@ -31,19 +31,22 @@ fn matches(data: &[u8], sha256: &str) -> bool {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect::<String>() == sha256
 }
 
-pub fn get(url: &str, seconds: u64) -> Result<Vec<u8>> {
+pub fn agent(seconds: u64) -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
         .root_certs(RootCerts::PlatformVerifier)
         .build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    ureq::Agent::config_builder()
         .tls_config(tls)
         .timeout_global(Some(Duration::from_secs(seconds)))
         .build()
-        .into();
+        .into()
+}
+
+pub fn get(url: &str, seconds: u64) -> Result<Vec<u8>> {
     let mut data = Vec::new();
-    agent
+    agent(seconds)
         .get(url)
         .call()
         .map_err(|e| format!("Could not download {url}: {e}"))?

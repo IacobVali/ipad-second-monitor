@@ -305,7 +305,12 @@ impl Strips {
                         }
                         return;
                     }
-                    Hit::Extra(i) => return self.extras.press(i),
+                    Hit::Extra(i) => {
+                        self.extras.press(i);
+                        // Look again when the finger lifts: Discord needs a moment.
+                        self.read = None;
+                        return;
+                    }
                     Hit::Slider(i) if places.upright => Press::Maybe(Some(self.volumes[i].key.clone())),
                     Hit::Slider(i) => {
                         let key = self.volumes[i].key.clone();

@@ -1,5 +1,5 @@
 //! The window.
-use crate::{extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, soundtest,
+use crate::{discord, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, soundtest,
     system, tray, update::{self, Update}};
 use eframe::egui::{self, RichText};
 use std::{
@@ -45,6 +45,8 @@ struct State {
     hotspot: bool,
     update: Option<Update>,
     updating: bool,
+    /// Waiting for the user's OK in Discord.
+    asking_discord: bool,
     error: String,
 }
 
@@ -172,6 +174,8 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
 enum Page {
     Main,
     Add,
+    /// Setting up Discord's buttons.
+    Discord,
     /// One device's settings.
     Device(String),
 }
@@ -187,6 +191,8 @@ struct App {
     keep_focus: bool,
     /// The switches of `EXTRAS`.
     extras: [bool; 3],
+    /// The Client ID and Secret being typed.
+    discord: (String, String),
     want_hotspot: bool,
     /// The controls' settings being changed, by device.
     strips: HashMap<String, Strip>,
@@ -575,13 +581,73 @@ impl App {
                     system::set_setting(name, if *on { "on" } else { "" });
                 }
                 if *on && name == extras::DISCORD {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        look::note(ui, "Once, in Discord: Settings, Keybinds, Add a Keybind.");
-                        look::note(ui, "1. Choose \"Toggle Mute\", click Record Keybind, then tap the Discord microphone on your device.");
-                        look::note(ui, "2. Do the same with \"Toggle Deafen\" and the headphones.");
-                    });
+                    let about = if discord::connected() {
+                        "Connected: the buttons show when you're muted."
+                    } else {
+                        "Needs a short setup in Discord, once."
+                    };
+                    if look::row(ui, |ui| look::note(ui, about), |ui| ui.button("Set up Discord").clicked()) {
+                        self.page = Page::Discord;
+                    }
                 }
+            }
+        });
+    }
+
+    fn set_up_discord(&mut self, ui: &mut egui::Ui, s: &State) {
+        self.back(ui, "Discord buttons");
+        look::card(ui, false, |ui| {
+            look::name(ui, "Make them work");
+            ui.label("In Discord, open Settings, Keybinds, and click Add a Keybind.");
+            ui.label("1. Choose \"Toggle Mute\", click Record Keybind, then tap the Discord microphone on your device.");
+            ui.label("2. Do the same with \"Toggle Deafen\" and the headphones.");
+        });
+        look::card(ui, false, |ui| {
+            look::name(ui, "Show when you're muted");
+            if discord::connected() {
+                self.discord = Default::default();
+                let disconnect = look::row(ui, |ui| look::pill(ui, "Connected", true), |ui| ui.button("Disconnect").clicked());
+                if disconnect {
+                    discord::disconnect();
+                }
+                return;
+            }
+            look::note(ui, "Discord tells this only to an application of your own. It's free.");
+            if look::row(ui, |ui| _ = ui.label("1. On Discord's website, click New Application. Any name will do."),
+                |ui| ui.button("Open website").clicked())
+            {
+                let _ = std::process::Command::new("explorer.exe").arg(discord::SITE).spawn();
+            }
+            let redirect = format!("2. On its OAuth2 page, add the redirect {} and save.", discord::REDIRECT);
+            if look::row(ui, |ui| _ = ui.label(redirect), |ui| ui.button(format!("{}  Copy", look::COPY)).clicked()) {
+                ui.ctx().copy_text(discord::REDIRECT.into());
+            }
+            ui.label("3. Copy the Client ID and the Client Secret from that page. The secret is saved only on this PC.");
+            let (id, secret) = &mut self.discord;
+            for (name, text, hidden) in [("Client ID", id, false), ("Client Secret", secret, true)] {
+                ui.horizontal(|ui| {
+                    let label = ui.add_sized([100.0, 20.0], egui::Label::new(name));
+                    ui.add(egui::TextEdit::singleline(text).password(hidden).desired_width(280.0)).labelled_by(label.id);
+                });
+            }
+            if s.asking_discord {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Now click Authorize in Discord.");
+                });
+                return;
+            }
+            let ready = self.discord.0.trim() != "" && self.discord.1.trim() != "";
+            if ui.add_enabled_ui(ready, |ui| look::main_button(ui, "Connect")).inner.clicked() {
+                let (id, secret) = (self.discord.0.trim().to_owned(), self.discord.1.trim().to_owned());
+                let (state, ctx) = (self.state.clone(), ui.ctx().clone());
+                state.lock().unwrap().asking_discord = true;
+                std::thread::spawn(move || {
+                    let result = discord::connect(&id, &secret);
+                    let mut s = state.lock().unwrap();
+                    (s.asking_discord, s.error) = (false, result.err().unwrap_or_default());
+                    ctx.request_repaint();
+                });
             }
         });
     }
@@ -635,6 +701,7 @@ impl eframe::App for App {
                 Page::Main => "main",
                 Page::Add => "add",
                 Page::Device(id) => id,
+                Page::Discord => "discord",
             }).show(ui, |ui| {
                 // Beside the scroll bar, and not wider than reads well.
                 ui.set_max_width((ui.available_width() - 14.0).min(760.0));
@@ -658,6 +725,7 @@ impl eframe::App for App {
                     };
                     match (&self.page, device) {
                         (Page::Add, _) => self.add(ui, &s),
+                        (Page::Discord, _) => self.set_up_discord(ui, &s),
                         (_, Some(d)) => self.device(ui, &s, d),
                         _ => {
                             self.page = Page::Main;
@@ -722,6 +790,7 @@ pub fn run() {
             sound: system::setting("sound"),
             autostart: system::starts_with_windows(),
             extras: EXTRAS.map(|(name, ..)| system::setting(name) == "on"),
+            discord: Default::default(),
             keep_focus: !system::setting("keep-taps-focus").is_empty(),
             want_hotspot: system::setting("hotspot") == "on",
             strips: HashMap::new(),
