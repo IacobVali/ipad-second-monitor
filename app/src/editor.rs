@@ -1,5 +1,5 @@
 //! Where the user sets up the controls' pages.
-use crate::{engine::Device, look, pages::{self, Button, Does, HELD, MOST, Page, Pages}};
+use crate::{engine::Device, look, pages::{self, Button, Does, GRID, HELD, LARGEST, MOST, Page, Pages}};
 use eframe::egui::{self, accesskit::Role};
 use std::sync::{Arc, Mutex};
 
@@ -57,7 +57,7 @@ impl Editor {
         if list.len() < MOST {
             if look::main_button(ui, &format!("{}  Add a page", look::ADD)).clicked() {
                 let name = format!("Page {}", list.len() + 1);
-                self.pages.edit(&device).push(Page { name, buttons: vec![] });
+                self.pages.edit(&device).push(Page { name, grid: GRID, buttons: vec![] });
             }
         } else {
             look::note(ui, format!("{MOST} pages is the most that fit."));
@@ -75,6 +75,7 @@ impl Editor {
             if let Some(i) = look::choices(ui, &["Page buttons", "Swiping", "Both"].map(String::from), 3, on) {
                 (self.pages.tabs, self.pages.swipe) = ways[i];
             }
+            look::note(ui, "The grid of a page is for the full-screen controls. Beside a monitor, the buttons are in one row or two columns.");
             ui.add_space(6.0);
             let about = "Off: all devices show the same pages.";
             if look::switch(ui, &mut self.pages.own, "Each device has its own pages", about) {
@@ -108,6 +109,22 @@ impl Editor {
         if name != page.name {
             self.pages.edit(device)[at].name = name;
         }
+        ui.horizontal(|ui| {
+            ui.label("Grid");
+            for (side, about) in ["across", "down"].into_iter().enumerate() {
+                let mut count = page.grid[side];
+                let list = egui::ComboBox::from_id_salt((at, side)).width(56.0).selected_text(count.to_string());
+                list.show_ui(ui, |ui| {
+                    for n in 1..=LARGEST[side] {
+                        ui.selectable_value(&mut count, n, n.to_string());
+                    }
+                }).response.widget_info(|| egui::WidgetInfo::labeled(Role::ComboBox, true, format!("Buttons {about}")));
+                ui.label(about);
+                if count != page.grid[side] {
+                    self.pages.edit(device)[at].grid[side] = count;
+                }
+            }
+        });
         for (i, button) in page.buttons.iter().enumerate() {
             let mut name = button.name.clone();
             let about = match &button.does {

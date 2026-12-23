@@ -56,7 +56,8 @@ edge. Changes apply the next time you open the screen.
 
 Under **The controls** in the app:
 
-- **Pages:** add up to 6 pages with buttons for apps, shortcuts, websites and files. Change the page with buttons, by swiping, or
+- **Pages:** add up to 6 pages with buttons for apps, shortcuts, websites and files. Each page has its own grid,
+  such as 4 across and 3 down. Change the page with buttons, by swiping, or
   both. All devices can show the same pages, or each its own. A shortcut goes to the window you're using on the PC, unless
   that one runs as administrator.
 - **Volume sliders:** turn off the ones you don't need.

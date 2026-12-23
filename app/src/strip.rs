@@ -28,7 +28,7 @@ struct Places {
     extras: Vec<Rect>,
     /// One per page, the music first; none when that is the only one.
     tabs: Vec<Rect>,
-    /// The buttons of the user's own page, which has nothing else.
+    /// The places for buttons on the user's own page, which has nothing else. The last ones may be empty.
     tiles: Vec<Rect>,
     /// One per volume, the PC's last.
     cells: Vec<Rect>,
@@ -115,14 +115,27 @@ impl Places {
         Self { cover, title, buttons, extras, cells, window, overflow, upright: full, ..Self::default() }
     }
 
-    /// One of the user's own pages.
-    fn grid(width: f32, height: f32, full: bool, count: usize, scroll: f32) -> Self {
-        let (w, h) = if !full {
-            (height * 1.15, height)
-        } else {
-            let side = if height > width * 3.0 { width * 0.48 } else { width.min(height) * 0.22 };
-            (side, side)
-        };
+    /// One of the user's own pages on a whole screen: the grid they chose, and more of the same to the side.
+    fn grid(width: f32, height: f32, [across, down]: [usize; 2], count: usize, scroll: f32) -> Self {
+        let side = (width / across as f32).min(height / down as f32).min(width.min(height) * 0.4);
+        let size = (across as f32 * side, down as f32 * side);
+        let window = Rect::new((width - size.0) / 2.0, (height - size.1) / 2.0, size.0, size.1);
+        let sheets = count.div_ceil(across * down).max(1);
+        let overflow = (sheets - 1) as f32 * window.w;
+        let scroll = scroll.clamp(0.0, overflow);
+        let tiles = (0..sheets * across * down)
+            .map(|i| {
+                let (sheet, i) = (i / (across * down), i % (across * down));
+                let x = window.x + sheet as f32 * window.w + (i % across) as f32 * side - scroll;
+                Rect::new(x, window.y + (i / across) as f32 * side, side, side)
+            })
+            .collect();
+        Self { tiles, window, overflow, upright: true, ..Self::default() }
+    }
+
+    /// The same page in a strip beside a monitor: one row, or two columns.
+    fn row(width: f32, height: f32, full: bool, count: usize, scroll: f32) -> Self {
+        let (w, h) = if full { (width * 0.48, width * 0.48) } else { (height * 1.15, height) };
         let rows = (height / h).floor().max(1.0) as usize;
         let fits = (width / w).floor().max(1.0) as usize;
         let columns = count.div_ceil(rows).max(count.min(fits)).max(1);
@@ -483,7 +496,8 @@ impl View {
             Places::tabs(width, height, full, own.len() + 1, !pages.tabs)
         };
         let mut places = match self.page.checked_sub(1).and_then(|p| own.get(p)) {
-            Some(page) => Places::grid(rest.w, rest.h, full, page.buttons.len(), self.scroll),
+            Some(page) if self.screen.all => Places::grid(rest.w, rest.h, page.grid, page.buttons.len(), self.scroll),
+            Some(page) => Places::row(rest.w, rest.h, full, page.buttons.len(), self.scroll),
             None => Places::new(rest.w, rest.h, full, volumes, extras, self.scroll),
         };
         places.shift(rest.x, rest.y);
@@ -609,14 +623,19 @@ impl View {
             return p.text("Add buttons in Second Screen on the PC", Rect::new(0.0, 0.0, w, h), size, GREY, true);
         }
         p.clip(places.window);
-        for (i, (tile, button)) in places.tiles.iter().zip(&page.buttons).enumerate() {
+        for (i, (tile, button)) in places.tiles.iter().zip(page.buttons.iter().map(Some).chain(std::iter::repeat(None))).enumerate() {
             if tile.right() <= places.window.x || tile.x >= places.window.right() {
                 continue;
             }
             let part = |x: f32, y: f32, w: f32, h: f32| {
                 Rect::new(tile.x + tile.w * x, tile.y + tile.h * y, tile.w * w, tile.h * h)
             };
-            p.fill(part(0.04, 0.04, 0.92, 0.92), tile.h * 0.12, if self.pressed() == Some(i) { BLUE } else { DIM })?;
+            let inside = part(0.04, 0.04, 0.92, 0.92);
+            let Some(button) = button else {
+                p.fill(inside, tile.h * 0.12, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: 0.3, ..DIM })?;
+                continue;
+            };
+            p.fill(inside, tile.h * 0.12, if self.pressed() == Some(i) { BLUE } else { DIM })?;
             let side = tile.h * 0.44;
             let icon = Rect::new(tile.x + (tile.w - side) / 2.0, tile.y + tile.h * 0.15, side, side);
             match &button.does {
@@ -767,7 +786,7 @@ mod tests {
                 let (x, y) = middle(music.tabs[1]);
                 assert_eq!(go(&mut strips, "down", x, y), 1);
                 let games = places(&strips);
-                assert_eq!((games.tiles.len(), games.cells.len()), (5, 0));
+                assert_eq!((games.tiles.len(), games.cells.len()), (if all { 6 } else { 5 }, 0));
                 for (i, tile) in games.tiles.iter().enumerate() {
                     let (x, y) = middle(*tile);
                     assert_eq!(games.hit(x, y), Hit::Tile(i));
@@ -790,12 +809,17 @@ mod tests {
 
     #[test]
     fn a_long_page_scrolls_before_it_turns() {
-        let places = Places::grid(2000.0, 200.0, false, 40, 0.0);
+        // Three across and two down, the rest beside them.
+        let grid = Places::grid(2000.0, 1500.0, [3, 2], 7, 0.0);
+        assert_eq!((grid.tiles.len(), grid.overflow), (12, grid.window.w));
+        assert!(grid.tiles[2].y == grid.tiles[0].y && grid.tiles[3].x == grid.tiles[0].x && grid.tiles[3].y > grid.tiles[0].y);
+        assert_eq!(grid.hit(grid.tiles[6].x + 5.0, grid.tiles[6].y + 5.0), Hit::Nothing);
+        let places = Places::row(2000.0, 200.0, false, 40, 0.0);
         assert!(places.overflow > 0.0);
-        let end = Places::grid(2000.0, 200.0, false, 40, 1e9);
+        let end = Places::row(2000.0, 200.0, false, 40, 1e9);
         assert!((end.tiles[39].right() - end.window.right()).abs() < 1.0);
         // The first ones are in sight, whatever the shape.
-        let side = Places::grid(288.0, 1400.0, true, 40, 0.0);
+        let side = Places::row(288.0, 1400.0, true, 40, 0.0);
         assert!((0..20).all(|i| side.tiles[i].right() <= side.window.right() + 0.1 && side.tiles[i].bottom() <= 1400.0));
         // Out of sight can't be pressed.
         assert_eq!(end.hit(end.tiles[0].x + 5.0, 100.0), Hit::Nothing);

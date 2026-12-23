@@ -24,6 +24,9 @@ use windows::{
 const SETTING: &str = "pages";
 /// More than this many don't fit beside each other.
 pub const MOST: usize = 6;
+/// The largest grid, across and down.
+pub const LARGEST: [usize; 2] = [8, 6];
+pub const GRID: [usize; 2] = [4, 3];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Does {
@@ -39,9 +42,11 @@ pub struct Button {
     pub does: Does,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Page {
     pub name: String,
+    /// How many buttons fit across and down a full screen.
+    pub grid: [usize; 2],
     pub buttons: Vec<Button>,
 }
 
@@ -73,8 +78,10 @@ impl Pages {
             name: word(&b["name"]),
             does: if b["keys"].is_string() { Does::Keys(word(&b["keys"])) } else { Does::Open(word(&b["open"])) },
         };
+        let side = |p: &Value, i: usize| p["grid"][i].as_u64().map_or(GRID[i], |n| (n as usize).clamp(1, LARGEST[i]));
         let page = |p: &Value| Page {
             name: word(&p["name"]),
+            grid: [side(p, 0), side(p, 1)],
             buttons: p["buttons"].as_array().into_iter().flatten().map(button).collect(),
         };
         let list = |l: &Value| l.as_array().into_iter().flatten().take(MOST).map(page).collect();
@@ -91,7 +98,7 @@ impl Pages {
             Does::Open(what) => json!({"name": b.name, "open": what}),
             Does::Keys(keys) => json!({"name": b.name, "keys": keys}),
         };
-        let page = |p: &Page| json!({"name": p.name, "buttons": p.buttons.iter().map(button).collect::<Vec<_>>()});
+        let page = |p: &Page| json!({"name": p.name, "grid": p.grid, "buttons": p.buttons.iter().map(button).collect::<Vec<_>>()});
         let lists: BTreeMap<_, Vec<_>> = self.lists.iter().map(|(id, l)| (id, l.iter().map(page).collect())).collect();
         json!({"tabs": self.tabs, "swipe": self.swipe, "own": self.own, "lists": lists}).to_string()
     }
@@ -225,12 +232,12 @@ pub fn examples(tabs: bool) -> Pages {
         keys("A longer name than fits", "Ctrl+Shift+M"),
     ];
     let many = (0..40).map(|i| keys(&format!("Key {i}"), "F13")).collect();
-    let page = |name: &str, buttons| Page { name: name.into(), buttons };
+    let page = |name: &str, grid, buttons| Page { name: name.into(), grid, buttons };
     Pages {
         tabs,
         swipe: true,
         own: false,
-        lists: [(String::new(), vec![page("Games", games), page("Work", many)])].into(),
+        lists: [(String::new(), vec![page("Games", [3, 2], games), page("Work", GRID, many)])].into(),
     }
 }
 
@@ -244,6 +251,9 @@ mod tests {
         assert_eq!(Pages::parse(&pages.text()), pages);
         let new = Pages::parse("");
         assert!(new.tabs && new.swipe && !new.own && new.of("any").is_empty());
+        // Pages from before the grid, and sizes that make no sense.
+        let old = Pages::parse(r#"{"lists": {"": [{"name": "a"}, {"name": "b", "grid": [0, 99]}]}}"#);
+        assert_eq!((old.of("")[0].grid, old.of("")[1].grid), (GRID, [1, 6]));
         // There is always a way to change the page.
         assert!(Pages::parse(r#"{"tabs": false, "swipe": false}"#).tabs);
     }
