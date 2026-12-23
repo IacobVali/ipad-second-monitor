@@ -18,8 +18,8 @@ const SETUP: Download = Download {
 };
 /// The same engine, built by .github/workflows/engine.yml with engine/second-screen.patch.
 const HOST: Download = Download {
-    url: "https://github.com/IacobVali/ipad-second-monitor/releases/download/engine-7.9.3-5/butterpollo.exe",
-    sha256: "731621b25d4bb4c35f8f706946317d2e132aee76b7805e1199076bff7df0c76d",
+    url: "https://github.com/IacobVali/ipad-second-monitor/releases/download/engine-7.9.3-6/butterpollo.exe",
+    sha256: "fb5fe3bf27c42d591b714eb2804576b88bfbde5b5df02dced1ce4645a427b338",
 };
 /// VB-Audio's own download: its licence doesn't allow passing the file on.
 const CABLE: Download = Download {
