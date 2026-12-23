@@ -1,6 +1,7 @@
 //! The window.
-use crate::{hotspot, engine::{Device, Engine, LAPTOP, Request, Result, Strip}, install, soundtest, system, tray, update::{self, Update}};
-use eframe::egui::{self, Color32, RichText};
+use crate::{hotspot, engine::{Device, Engine, LAPTOP, Request, Result, Strip}, install, look, soundtest,
+    system, tray, update::{self, Update}};
+use eframe::egui::{self, RichText};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, mpsc::{Receiver, RecvTimeoutError, Sender, channel}},
@@ -8,7 +9,6 @@ use std::{
 };
 
 pub const TITLE: &str = "Second Screen";
-const GREEN: Color32 = Color32::from_rgb(70, 190, 110);
 
 /// Two overlapping screens for the window and the tray; icon.ico is the same picture for the file itself.
 pub fn icon() -> (Vec<u8>, u32) {
@@ -161,7 +161,17 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
     }
 }
 
+/// What the window shows.
+#[derive(Clone, PartialEq)]
+enum Page {
+    Main,
+    Add,
+    /// One device's settings.
+    Device(String),
+}
+
 struct App {
+    page: Page,
     state: Arc<Mutex<State>>,
     actions: Sender<Action>,
     pins: HashMap<String, (String, String)>,
@@ -185,67 +195,106 @@ impl App {
     }
 
     fn parts(&self, ui: &mut egui::Ui, s: &State) {
-        ui.heading("Setup");
-        for (ready, name) in [(s.engine, "Screen streaming (Rubylight)"), (s.cable, "Sound cable (VB-CABLE)")] {
-            let (mark, color) = if ready { ("Installed", GREEN) } else { ("Missing", Color32::ORANGE) };
-            ui.horizontal(|ui| {
-                ui.label(name);
-                ui.colored_label(color, mark);
-            });
-        }
-        if s.busy {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label("Installing. Windows may ask for permission, and the screen may flicker.");
-            });
-        } else if !(s.engine && s.cable) && ui.button("Install what's missing").clicked() {
-            self.send(Action::Install);
-        }
-        if s.engine && !s.cable {
-            ui.label("If VB-CABLE was just installed, restart Windows.");
-        }
+        look::card(ui, true, |ui| {
+            look::name(ui, "Finish the setup");
+            for (ready, name) in [(s.engine, "Screen streaming (Rubylight)"), (s.cable, "Sound cable (VB-CABLE)")] {
+                let mark = if ready { "Installed" } else { "Missing" };
+                look::row(ui, |ui| _ = ui.label(name), |ui| look::pill(ui, mark, ready));
+            }
+            if s.busy {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Installing. Windows may ask for permission, and the screen may flicker.");
+                });
+            } else if !(s.engine && s.cable) && look::main_button(ui, "Install what's missing").clicked() {
+                self.send(Action::Install);
+            }
+            if s.engine && !s.cable {
+                look::note(ui, "If VB-CABLE was just installed, restart Windows.");
+            }
+        });
+    }
+
+    fn update(&self, ui: &mut egui::Ui, s: &State) {
+        let Some(update) = &s.update else { return };
+        look::card(ui, true, |ui| {
+            if s.updating {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Downloading the new version…");
+                });
+                return;
+            }
+            let about = |ui: &mut egui::Ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.label(format!("Version {} is ready", update.version));
+                    look::note(ui, "Restarts the app. Screens disconnect for a moment.");
+                });
+            };
+            if look::row(ui, about, |ui| look::main_button(ui, &format!("Update to {}", update.version)).clicked()) {
+                self.send(Action::Update(update.clone()));
+            }
+        });
     }
 
     fn sound(&mut self, ui: &mut egui::Ui, s: &State) {
-        ui.heading("Sound plays on");
-        let mut options = vec![(LAPTOP.to_owned(), "This PC".to_owned())];
-        options.extend(s.devices.iter().map(|d| {
-            (d.id.clone(), if d.is_screen() { d.name.clone() } else { format!("{} (when it is a display)", d.name) })
-        }));
-        for (id, name) in options {
-            if ui.radio_value(&mut self.sound, id, name).clicked() {
-                system::set_setting("sound", &self.sound);
+        look::section(ui, "Sound plays on");
+        look::card(ui, false, |ui| {
+            let mut ids = vec![LAPTOP.to_owned()];
+            let mut names = vec![format!("{}  This PC", look::PC)];
+            for d in &s.devices {
+                ids.push(d.id.clone());
+                names.push(format!("{}  {}", picture(d), d.name));
+            }
+            let on = ids.iter().position(|id| *id == self.sound);
+            if let Some(i) = look::choices(ui, &names, on) {
+                self.choose_sound(ids[i].clone());
                 self.send(Action::Sound);
             }
-        }
+            if s.devices.iter().any(|d| d.id == self.sound && !d.is_screen()) {
+                look::note(ui, "Plays on this PC until that device is open as a display.");
+            }
+        });
     }
 
     fn strip(&mut self, ui: &mut egui::Ui, d: &Device) {
-        egui::CollapsingHeader::new("Display + Controls settings").id_salt(&d.id).show(ui, |ui| {
-            let now = self.strips.entry(d.id.clone()).or_insert_with(|| d.strip.clone());
-            let before = now.clone();
-            let presets = [(8, "Small"), (12, "Medium"), (17, "Large")];
-            ui.horizontal(|ui| {
-                ui.label("Size");
-                for (percent, name) in presets {
-                    ui.selectable_value(&mut now.percent, percent, name);
-                }
-                let label = ui.label("or custom");
-                ui.add(egui::Slider::new(&mut now.percent, 6..=35).suffix("% of the screen")).labelled_by(label.id);
-            });
-            ui.horizontal(|ui| {
-                ui.label("Place");
-                ui.selectable_value(&mut now.top, false, "Bottom");
-                ui.selectable_value(&mut now.top, true, "Top");
-            });
-            ui.checkbox(&mut now.hide, "Hide by itself, like the Windows taskbar. Tap that edge to bring it back.");
-            let changed = *now != before;
-            let now = now.clone();
-            if changed {
-                self.send(Action::Strip(d.id.clone(), now));
-            }
-            ui.weak("Used the next time the device opens Display + Controls.");
+        let now = self.strips.entry(d.id.clone()).or_insert_with(|| d.strip.clone());
+        let before = now.clone();
+        let presets = [(8, "Small"), (12, "Medium"), (17, "Large")];
+        ui.label("Size");
+        let on = presets.iter().position(|(percent, _)| *percent == now.percent);
+        if let Some(i) = look::choices(ui, &presets.map(|(_, name)| name.to_owned()), on) {
+            now.percent = presets[i].0;
+        }
+        ui.horizontal(|ui| {
+            let label = ui.label("Custom");
+            ui.add(egui::Slider::new(&mut now.percent, 6..=35).suffix("% of the screen")).labelled_by(label.id);
         });
+        ui.add_space(6.0);
+        ui.label("Place");
+        if let Some(i) = look::choices(ui, &["Bottom".into(), "Top".into()], Some(now.top as usize)) {
+            now.top = i == 1;
+        }
+        ui.add_space(6.0);
+        look::switch(ui, &mut now.hide, "Hide by itself", "Like the Windows taskbar. Tap that edge to bring it back.");
+        let changed = *now != before;
+        let now = now.clone();
+        if changed {
+            self.send(Action::Strip(d.id.clone(), now));
+        }
+        ui.add_space(4.0);
+        look::note(ui, "Used the next time the device opens Display + Controls.");
+    }
+
+    fn taps(&mut self, ui: &mut egui::Ui, d: &Device, text: &str, about: &str) {
+        // Shows a click at once, before the engine has answered.
+        let off = self.taps.get(&d.id).copied().unwrap_or(d.taps_off);
+        let mut on = !off;
+        if look::switch(ui, &mut on, text, about) {
+            self.taps.insert(d.id.clone(), !on);
+            self.send(Action::Taps(d.id.clone(), !on));
+        }
     }
 
     fn start_test(&mut self, d: &Device) {
@@ -267,10 +316,11 @@ impl App {
         Some(Action::Tried { id: test.device.id, keep })
     }
 
-    fn testing(&mut self, ui: &mut egui::Ui, s: &State) {
-        if let Some(d) = &self.advice {
-            let (name, close) = (d.name.clone(), ui.button("Close").clicked());
-            ui.heading(format!("Still robotic at 5 Mbps on {name}"));
+    /// What to do when the sound stayed robotic.
+    fn advice(&mut self, ui: &mut egui::Ui, s: &State) {
+        let Some(d) = self.advice.clone() else { return };
+        look::card(ui, true, |ui| {
+            look::name(ui, &format!("Still robotic at 5 Mbps on {}", d.name));
             ui.label("Lower the bitrate on the device itself:");
             ui.label("1. Close the screen in Moonlight and open its Settings (the gear).");
             ui.label("2. Set \"Bitrate\" to 5 Mbps or lower. 60 FPS instead of 120 also helps.");
@@ -279,12 +329,13 @@ impl App {
                 let verdict = if delay > 40.0 { "slow: the Wi-Fi is the likely cause" } else { "normal" };
                 ui.label(format!("Wi-Fi delay now: {delay:.0} ms ({verdict})."));
             }
-            ui.separator();
-            if close {
+            if ui.button("Close").clicked() {
                 self.advice = None;
             }
-            return;
-        }
+        });
+    }
+
+    fn testing(&mut self, ui: &mut egui::Ui, s: &State) {
         let Some(test) = &self.test else { return };
         // Gone in the middle: nothing to learn any more.
         if !s.devices.iter().any(|d| d.id == test.device.id && d.connected) {
@@ -294,13 +345,13 @@ impl App {
             return;
         }
         let mbps = test.steps[test.at];
-        ui.heading(format!("Sound test on {}", test.device.name));
-        ui.label(format!("A melody plays there now at {mbps} Mbps. Listen for a few seconds: how does it sound?"));
+        let [sharp, robotic, cancel] = look::card(ui, true, |ui| {
+            look::name(ui, &format!("Sound test on {}", test.device.name));
+            ui.label(format!("A melody plays there now at {mbps} Mbps. Listen for a few seconds: how does it sound?"));
+            ui.horizontal(|ui| ["Sharp", "Robotic", "Cancel"].map(|name| ui.button(name).clicked())).inner
+        });
         let (at, device) = (test.at, Box::new(test.device.clone()));
         let (first, next) = (test.steps[0], test.steps.get(at + 1).copied());
-        let [sharp, robotic, cancel] = ui
-            .horizontal(|ui| ["Sharp", "Robotic", "Cancel"].map(|name| ui.button(name).clicked()))
-            .inner;
         let mut keep = None;
         if sharp {
             // Sharp at once: no limit needed.
@@ -318,71 +369,152 @@ impl App {
         if (sharp || robotic || cancel) && let Some(end) = self.end_test(keep) {
             self.send(end);
         }
-        ui.separator();
     }
 
     fn devices(&mut self, ui: &mut egui::Ui, s: &State) {
-        ui.heading("Devices");
-        if s.devices.is_empty() {
-            ui.label("None yet.");
+        if look::row(ui, |ui| look::title(ui, "Your screens"), |ui| {
+            ui.button(format!("{}  Add a device", look::ADD)).clicked()
+        }) {
+            self.page = Page::Add;
         }
-        for d in &s.devices {
-            ui.horizontal(|ui| {
-                let (text, color) = if d.connected { ("Connected", GREEN) } else { ("Not connected", Color32::GRAY) };
-                ui.label(RichText::new(&d.name).strong());
-                ui.colored_label(color, text);
-                ui.label(&d.stream);
-                if d.limit > 0 {
-                    let now = s.rates.get(&d.id).copied().unwrap_or(0.0);
-                    ui.label(format!("{now:.1} Mbps now, limit {}", d.limit));
-                }
-                if d.connected && ui.button("Disconnect").clicked() {
-                    self.send(Action::Disconnect(d.id.clone()));
-                }
-                let sure = self.forget.as_ref().is_some_and(|(id, at)| *id == d.id && at.elapsed().as_secs() < 5);
-                if ui.button(if sure { "Really remove?" } else { "Remove" }).clicked() {
-                    self.forget = if sure { None } else { Some((d.id.clone(), Instant::now())) };
-                    if sure {
-                        self.send(Action::Forget(d.id.clone()));
-                    }
+        if s.devices.is_empty() {
+            look::card(ui, false, |ui| {
+                look::name(ui, "No devices yet");
+                ui.label("Turn an iPad, a phone or another tablet into a screen for this PC.");
+                if look::main_button(ui, "Add your first device").clicked() {
+                    self.page = Page::Add;
                 }
             });
-            ui.horizontal(|ui| {
-                if d.is_screen() && d.limit > 0 && self.test.is_none() && ui.button("Test sound").clicked() {
-                    self.start_test(d);
-                }
-                if let Some(saved) = d.saved {
-                    ui.label(format!("Sharp sound up to {saved} Mbps."));
-                    if ui.button("Remove this limit").on_hover_text("Moonlight's own setting counts again the next time this device connects.").clicked() {
-                        self.send(Action::NoLimit(d.id.clone()));
-                    }
+        }
+        for pair in s.devices.chunks(2) {
+            ui.columns(if s.devices.len() == 1 { 1 } else { 2 }, |columns| {
+                for (ui, d) in columns.iter_mut().zip(pair) {
+                    look::card(ui, d.connected, |ui| self.device_card(ui, s, d));
                 }
             });
-            // Shows a click at once, before the engine has answered.
-            let off = self.taps.get(&d.id).copied().unwrap_or(d.taps_off);
-            let mut on = !off;
-            if ui.checkbox(&mut on, "Taps work on its display, like a finger on a touchscreen").clicked() {
-                self.taps.insert(d.id.clone(), !on);
-                self.send(Action::Taps(d.id.clone(), !on));
-            }
-            self.strip(ui, d);
         }
     }
 
-    fn pairing(&mut self, ui: &mut egui::Ui, s: &State) {
-        ui.heading("Add a device");
+    fn device_card(&mut self, ui: &mut egui::Ui, s: &State, d: &Device) {
+        let p = look::palette(ui);
+        let color = if d.connected { p.accent } else { p.quiet };
+        look::row(ui, |ui| _ = ui.label(RichText::new(picture(d)).size(24.0).color(color)), |ui| {
+            look::pill(ui, if d.connected { "Connected" } else { "Not connected" }, d.connected)
+        });
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            look::name(ui, &d.name);
+            look::note(ui, match (d.connected, d.is_screen()) {
+                (false, _) => "Open Moonlight to connect".into(),
+                (true, false) => "Controls only".into(),
+                (true, true) => {
+                    let (size, now) = (d.stream.split(" at ").next().unwrap_or(""), s.rates.get(&d.id).copied());
+                    format!("{size}, {:.1} Mbps", now.unwrap_or(0.0))
+                }
+            });
+        });
+        ui.add_space(4.0);
+        self.taps(ui, d, "Taps", "");
+        ui.add_space(4.0);
+        let mut disconnect = false;
+        let more = look::row(ui, |ui| disconnect = d.connected && ui.button("Disconnect").clicked(), |ui| {
+            let more = ui.button(look::MORE).on_hover_text("Settings and Remove");
+            more.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, format!("Settings for {}", d.name))
+            });
+            more.clicked()
+        });
+        if disconnect {
+            self.send(Action::Disconnect(d.id.clone()));
+        }
+        if more {
+            self.page = Page::Device(d.id.clone());
+        }
+    }
+
+    fn back(&mut self, ui: &mut egui::Ui, title: &str) {
+        ui.horizontal(|ui| {
+            let back = ui.button(look::BACK).on_hover_text("Back");
+            back.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, "Back"));
+            if back.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.page = Page::Main;
+            }
+            look::title(ui, title);
+        });
+    }
+
+    fn device(&mut self, ui: &mut egui::Ui, s: &State, d: &Device) {
+        self.back(ui, &d.name);
+        look::card(ui, d.connected, |ui| {
+            let stream = if d.stream.is_empty() { "Screen" } else { &d.stream };
+            let disconnect = look::row(ui, |ui| _ = ui.label(stream), |ui| {
+                let clicked = d.connected && ui.button("Disconnect").clicked();
+                look::pill(ui, if d.connected { "Connected" } else { "Not connected" }, d.connected);
+                clicked
+            });
+            if disconnect {
+                self.send(Action::Disconnect(d.id.clone()));
+            }
+            if d.limit > 0 {
+                let now = s.rates.get(&d.id).copied().unwrap_or(0.0);
+                look::note(ui, format!("{now:.1} Mbps now, limit {}", d.limit));
+            }
+            ui.add_space(4.0);
+            self.taps(ui, d, "Taps work on its display", "Like a finger on a touchscreen. The controls work either way.");
+        });
+        look::section(ui, "Sound quality");
+        look::card(ui, false, |ui| {
+            if d.is_screen() && d.limit > 0 {
+                let test = look::row(ui, |ui| _ = ui.label("Does its sound seem robotic?"), |ui| {
+                    ui.add_enabled(self.test.is_none(), egui::Button::new("Test sound")).clicked()
+                });
+                if test {
+                    self.start_test(d);
+                }
+            } else {
+                ui.label("Open it as a display to test its sound.");
+            }
+            if let Some(saved) = d.saved {
+                let remove = look::row(ui, |ui| _ = ui.label(format!("Sharp up to {saved} Mbps")), |ui| {
+                    let about = "Moonlight's own setting counts again the next time this device connects.";
+                    ui.button("Remove this limit").on_hover_text(about).clicked()
+                });
+                if remove {
+                    self.send(Action::NoLimit(d.id.clone()));
+                }
+            }
+        });
+        look::section(ui, "Controls in Display + Controls");
+        look::card(ui, false, |ui| self.strip(ui, d));
+        ui.add_space(10.0);
+        let sure = self.forget.as_ref().is_some_and(|(id, at)| *id == d.id && at.elapsed().as_secs() < 5);
+        let text = if sure { "Really remove?" } else { "Remove this device" };
+        if ui.button(RichText::new(text).color(look::palette(ui).bad)).clicked() {
+            self.forget = if sure { None } else { Some((d.id.clone(), Instant::now())) };
+            if sure {
+                self.send(Action::Forget(d.id.clone()));
+                self.page = Page::Main;
+            }
+        }
+    }
+
+    /// Devices that ask to connect.
+    fn requests(&mut self, ui: &mut egui::Ui, s: &State) {
         for r in &s.requests {
             let (pin, name) = self.pins.entry(r.id.clone()).or_insert_with(|| (String::new(), r.name.clone()));
             let mut pair = false;
-            ui.group(|ui| {
-                ui.label(format!("A device at {} wants to connect.", r.address));
+            look::card(ui, true, |ui| {
+                look::name(ui, "A device wants to connect");
+                look::note(ui, format!("From {}. Type the PIN it shows.", r.address));
                 ui.horizontal(|ui| {
                     let label = ui.label("Name");
-                    ui.add(egui::TextEdit::singleline(name).desired_width(120.0)).labelled_by(label.id);
-                    let label = ui.label("PIN it shows");
-                    ui.add(egui::TextEdit::singleline(pin).char_limit(4).desired_width(50.0)).labelled_by(label.id);
+                    let name_box = egui::TextEdit::singleline(name).desired_width(150.0);
+                    ui.add(name_box.margin(egui::vec2(8.0, 6.0))).labelled_by(label.id);
+                    let label = ui.label("PIN");
+                    let pin_box = egui::TextEdit::singleline(pin).char_limit(4).desired_width(50.0);
+                    ui.add(pin_box.margin(egui::vec2(8.0, 6.0))).labelled_by(label.id);
                     let ready = pin.len() == 4 && pin.bytes().all(|b| b.is_ascii_digit());
-                    pair = ui.add_enabled(ready, egui::Button::new("Allow")).clicked();
+                    pair = ui.add_enabled_ui(ready, |ui| look::main_button(ui, "Allow")).inner.clicked();
                 });
             });
             if pair {
@@ -390,22 +522,71 @@ impl App {
                 let _ = self.actions.send(action);
             }
         }
-        ui.label("1. Install Moonlight on the device (App Store or Google Play).");
-        ui.label("2. Put it on the same Wi-Fi, or on this PC's hotspot.");
-        ui.label("3. In Moonlight, add this PC by address:");
-        for address in &s.addresses {
-            ui.horizontal(|ui| {
-                ui.monospace(address);
-                if ui.small_button("Copy").clicked() {
+    }
+
+    fn add(&mut self, ui: &mut egui::Ui, s: &State) {
+        self.back(ui, "Add a device");
+        look::card(ui, false, |ui| {
+            look::name(ui, "1. Get Moonlight");
+            ui.label("Install Moonlight on the device, from the App Store or Google Play.");
+        });
+        look::card(ui, false, |ui| {
+            look::name(ui, "2. Join the same network");
+            ui.label("Put the device on the same Wi-Fi as this PC, or on this PC's hotspot.");
+        });
+        look::card(ui, false, |ui| {
+            look::name(ui, "3. Add this PC in Moonlight");
+            ui.label("Use one of these addresses:");
+            for address in &s.addresses {
+                let hotspot = address.starts_with("192.168.137.");
+                let show = |ui: &mut egui::Ui| {
+                    ui.label(address);
+                    if hotspot {
+                        look::note(ui, "on this PC's hotspot");
+                    }
+                };
+                if look::row(ui, show, |ui| ui.button(format!("{}  Copy", look::COPY)).clicked()) {
                     ui.ctx().copy_text(address.clone());
                 }
-                if address.starts_with("192.168.137.") {
-                    ui.label("(hotspot)");
-                }
-            });
-        }
-        ui.label("4. Type the PIN it shows here, then open \"Second Display\", \"Controls\" or \"Display + Controls\" in Moonlight.");
+            }
+        });
+        look::card(ui, false, |ui| {
+            look::name(ui, "4. Type the PIN here");
+            ui.label("Moonlight shows a PIN, and this window asks for it.");
+            ui.label("Then open \"Second Display\", \"Controls\" or \"Display + Controls\" in Moonlight.");
+        });
     }
+
+    fn this_pc(&mut self, ui: &mut egui::Ui, s: &State) {
+        look::section(ui, "This PC");
+        look::card(ui, false, |ui| {
+            ui.spacing_mut().item_spacing.y = 14.0;
+            if look::switch(ui, &mut self.autostart, "Start with Windows", "")
+                && let Err(e) = system::start_with_windows(self.autostart)
+            {
+                self.state.lock().unwrap().error = e;
+                self.autostart = !self.autostart;
+            }
+            let about = match (self.want_hotspot, s.hotspot) {
+                (_, true) => "On",
+                (true, false) => "Not on yet. This PC must be online.",
+                (false, false) => "Off",
+            };
+            if look::switch(ui, &mut self.want_hotspot, "Laptop hotspot", about) {
+                system::set_setting("hotspot", if self.want_hotspot { "on" } else { "" });
+            }
+            let mut give_back = !self.keep_focus;
+            if look::switch(ui, &mut give_back, "After a tap, go back to the window I was using", "") {
+                self.keep_focus = !give_back;
+                system::set_setting("keep-taps-focus", if self.keep_focus { "yes" } else { "" });
+            }
+        });
+    }
+}
+
+/// A picture of the kind of device its name suggests.
+fn picture(d: &Device) -> &'static str {
+    if d.name.to_lowercase().contains("phone") { look::PHONE } else { look::TABLET }
 }
 
 impl eframe::App for App {
@@ -418,71 +599,61 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let s = self.state.lock().unwrap().clone();
-        egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        let margin = egui::Margin { left: 20, right: 6, top: 16, bottom: 0 };
+        let frame = egui::Frame::central_panel(ui.style()).inner_margin(margin);
+        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink(false).id_salt(match &self.page {
+                Page::Main => "main",
+                Page::Add => "add",
+                Page::Device(id) => id,
+            }).show(ui, |ui| {
+                // Beside the scroll bar, and not wider than reads well.
+                ui.set_max_width((ui.available_width() - 14.0).min(760.0));
+                ui.spacing_mut().item_spacing.y = 10.0;
                 if !s.error.is_empty() {
-                    ui.colored_label(Color32::LIGHT_RED, &s.error);
+                    look::card(ui, false, |ui| ui.colored_label(look::palette(ui).bad, &s.error));
                 }
-                if s.updating {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label("Downloading the new version…");
-                    });
-                } else if let Some(update) = &s.update {
-                    ui.horizontal(|ui| {
-                        if ui.button(format!("Update to {}", update.version)).clicked() {
-                            self.send(Action::Update(update.clone()));
-                        }
-                        ui.label("Restarts the app. Screens disconnect for a moment.");
-                    });
-                }
+                self.update(ui, &s);
                 if !s.checked {
                     ui.spinner();
                 } else if !(s.engine && s.cable) || s.busy {
                     self.parts(ui, &s);
                 }
                 if s.running {
+                    self.requests(ui, &s);
+                    self.advice(ui, &s);
                     self.testing(ui, &s);
-                    self.devices(ui, &s);
-                    ui.separator();
-                    self.sound(ui, &s);
-                    ui.separator();
-                    self.pairing(ui, &s);
+                    let device = match &self.page {
+                        Page::Device(id) => s.devices.iter().find(|d| d.id == *id),
+                        _ => None,
+                    };
+                    match (&self.page, device) {
+                        (Page::Add, _) => self.add(ui, &s),
+                        (_, Some(d)) => self.device(ui, &s, d),
+                        _ => {
+                            self.page = Page::Main;
+                            self.devices(ui, &s);
+                            self.sound(ui, &s);
+                        }
+                    }
                 } else if s.checked && s.engine {
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label("Starting…");
                     });
                 }
-                ui.separator();
-                if ui.checkbox(&mut self.autostart, "Start with Windows").clicked() {
-                    if let Err(e) = system::start_with_windows(self.autostart) {
-                        self.state.lock().unwrap().error = e;
-                        self.autostart = !self.autostart;
-                    }
-                }
-                ui.horizontal(|ui| {
-                    if ui.checkbox(&mut self.want_hotspot, "Laptop hotspot").clicked() {
-                        system::set_setting("hotspot", if self.want_hotspot { "on" } else { "" });
-                    }
-                    ui.label(match (self.want_hotspot, s.hotspot) {
-                        (_, true) => "On",
-                        (true, false) => "Not on yet. This PC must be online.",
-                        (false, false) => "Off",
+                if !s.running || self.page == Page::Main {
+                    self.this_pc(ui, &s);
+                    let quit = look::row(ui, |ui| look::note(ui, format!("Version {}", update::VERSION)), |ui| {
+                        let about = "Stops all screens. Closing the window keeps them running.";
+                        ui.button(format!("{}  Quit", look::POWER)).on_hover_text(about).clicked()
                     });
-                });
-                let mut give_back = !self.keep_focus;
-                if ui.checkbox(&mut give_back, "After a tap, go back to the window I was using").clicked() {
-                    self.keep_focus = !give_back;
-                    system::set_setting("keep-taps-focus", if self.keep_focus { "yes" } else { "" });
-                }
-                ui.horizontal(|ui| {
-                    if ui.button("Quit").clicked() {
+                    if quit {
                         std::process::exit(tray::QUIT);
                     }
-                    ui.label("Stops all screens. Closing the window keeps them running.");
-                });
-                ui.weak(format!("Version {}", update::VERSION));
+                    look::note(ui, "Closing this window keeps the screens running. Quit stops them.");
+                }
+                ui.add_space(16.0);
             });
         });
     }
@@ -492,7 +663,8 @@ pub fn run() {
     let (pixels, size) = icon();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([560.0, 620.0])
+            .with_inner_size([600.0, 690.0])
+            .with_min_inner_size([460.0, 400.0])
             .with_icon(egui::IconData { rgba: pixels, width: size, height: size }),
         ..Default::default()
     };
@@ -510,7 +682,9 @@ pub fn run() {
                 ctx.request_repaint();
             }
         });
+        look::set_up(&cc.egui_ctx);
         Ok(Box::new(App {
+            page: Page::Main,
             state,
             actions,
             pins: HashMap::new(),

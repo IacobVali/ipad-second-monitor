@@ -33,7 +33,7 @@ To find a new version, the app asks GitHub each time you open its window.
 
 ## Add a device
 
-1. In Moonlight on the device, tap **+** and type the address the app shows. On the PC's hotspot that is `192.168.137.1:48589`.
+1. In Moonlight on the device, tap **+** and type the address the app shows under **Add a device**. On the PC's hotspot that is `192.168.137.1:48589`.
 2. Moonlight shows a PIN. Type it in the app, then click **Allow**.
 3. In Moonlight, open one of these:
 
@@ -43,7 +43,7 @@ To find a new version, the app asks GitHub each time you open its window.
 | **Controls** | Only the music and volume controls: no extra monitor, and the PC's sound stays where it is |
 | **Display + Controls** | A monitor with the controls below or above it |
 
-**Display + Controls settings** under the device sets the controls' size and place, and can hide them until you tap that
+The **…** button on a device's card sets the controls' size and place, and can hide them until you tap that
 edge. Changes apply the next time you open the screen.
 
 In Moonlight's settings, use:
@@ -59,7 +59,7 @@ In Moonlight's settings, use:
 
 ## If something is wrong
 
-- **Robotic or crackling sound:** the Wi-Fi is too busy. Connect the device and click **Test sound**: you say how it sounds,
+- **Robotic or crackling sound:** the Wi-Fi is too busy. Open the device as a display and click **…**, then **Test sound**: you say how it sounds,
   and the app finds a bitrate that works and remembers it.
 - **The sound is too quiet:** drag the slider with the speaker icon up. It is the PC's own volume.
 - **No sound on the device:** pick it under **Sound plays on**.

@@ -5,6 +5,7 @@ mod display;
 mod engine;
 mod hotspot;
 mod install;
+mod look;
 mod media;
 mod paint;
 mod soundtest;
