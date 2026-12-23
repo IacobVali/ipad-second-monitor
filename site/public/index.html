@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Screen: your tablet as a Windows monitor</title>
+<meta name="description" content="Free Windows app that turns iPads, iPhones and Android devices into extra monitors, with sound and music controls.">
+<meta property="og:title" content="Second Screen">
+<meta property="og:description" content="Your tablet as a Windows monitor, with sound and music controls. Free and open source.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%238291af' d='M2 5h22v15H2z'/%3E%3Cpath fill='%235aaaff' d='M13 13h17v14H13z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#8291af" d="M2 5h22v15H2z"/><path fill="#5aaaff" d="M13 13h17v14H13z"/></svg>Second Screen</a>
+  <nav><a href="#setup">Set up</a><a href="#support">Support</a><a href="https://github.com/IacobVali/ipad-second-monitor">GitHub</a></nav>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div>
+    <h1>The tablet on your desk is a monitor.</h1>
+    <p class="lead">Second Screen adds your iPad, iPhone or Android device to Windows as a real extra display, over Wi-Fi. Sound and music controls come along.</p>
+    <p class="actions">
+      <a class="button" href="https://github.com/IacobVali/ipad-second-monitor/releases/latest/download/SecondScreen.exe">Download for Windows</a>
+      <a class="quiet" href="https://github.com/IacobVali/ipad-second-monitor">See the source</a>
+    </p>
+    <p class="small">Free and open source. Windows 11, or 10 22H2, with an NVIDIA or AMD graphics card.</p>
+  </div>
+
+  <div class="demo">
+    <div class="tablet" data-edge="bottom" role="img" aria-label="A tablet showing a Windows desktop with music and volume controls along one edge">
+      <div class="desktop"><div class="window"><i></i><b></b><b></b><b></b><b></b></div><div class="window two"><i></i><b></b><b></b></div></div>
+      <div class="strip">
+        <div class="cover">♪</div>
+        <div class="keys"><span class="prev"></span><span class="play"></span><span class="next"></span></div>
+        <div class="sliders"><u style="--v:72%"></u><u style="--v:45%"></u><u style="--v:88%"></u></div>
+      </div>
+    </div>
+    <fieldset class="edges">
+      <legend>Put the controls where you like</legend>
+      <label><input type="radio" name="edge" value="bottom" checked>Bottom</label>
+      <label><input type="radio" name="edge" value="top">Top</label>
+      <label><input type="radio" name="edge" value="left">Left</label>
+      <label><input type="radio" name="edge" value="right">Right</label>
+    </fieldset>
+  </div>
+</section>
+
+<section class="facts">
+  <h2>What it does</h2>
+  <dl>
+    <div><dt>A monitor for each device</dt><dd>Several at once, each at its own full resolution. A monitor appears when the device connects and goes away when it leaves.</dd></div>
+    <div><dt>Sound on the device you pick</dt><dd>Play the PC's sound on the tablet, on the phone, on the headphones paired with it, or on the PC.</dd></div>
+    <div><dt>Music and volume under your finger</dt><dd>Cover, play and skip, and a slider for each program. Tap a program's icon to mute it.</dd></div>
+    <div><dt>Mute and deafen</dt><dd>Optional buttons for Discord and TeamSpeak 3 that show up while those programs are open.</dd></div>
+    <div><dt>Your mouse stays put</dt><dd>Tapping the tablet works like a touchscreen. The pointer stays where you left it in nearly every program.</dd></div>
+    <div><dt>Works away from home</dt><dd>When the Wi-Fi keeps devices apart, the app turns on the laptop's own hotspot.</dd></div>
+  </dl>
+</section>
+
+<section id="setup">
+  <h2>Set up</h2>
+  <ol>
+    <li><h3>Open the app on your PC</h3><p>Click <strong>Install what's missing</strong> and say yes to Windows. The app isn't signed, so Windows may warn you first: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></li>
+    <li><h3>Get Moonlight on the device</h3><p><a href="https://moonlight-stream.org">Moonlight</a> is a separate free app for iPad, iPhone and Android. Add the address that Second Screen shows you.</p></li>
+    <li><h3>Type the PIN and pick a screen</h3><p>Choose an extra display, only the controls, or both together.</p></li>
+  </ol>
+</section>
+
+<section id="support" class="support">
+  <div>
+    <h2>Support the project</h2>
+    <p>Second Screen is free. If it's useful to you, you can help pay for the time that goes into it.</p>
+    <p><a class="button" href="/support">Support on GitHub</a></p>
+  </div>
+  <div class="bots">
+    <h3>Bots and AI agents pay</h3>
+    <p>People read this page for free. Programs pay $0.01 in USDC for each page, automatically through <a href="https://www.x402.org">x402</a>.</p>
+    <pre><code>402 Payment Required
+price  $0.01</code></pre>
+  </div>
+</section>
+</main>
+
+<footer><p>GPL-3.0. Built on <a href="https://github.com/RamazanKara/Rubylight">Rubylight</a> and <a href="https://vb-audio.com/Cable/">VB-CABLE</a>. Not affiliated with Moonlight, Discord, TeamSpeak, Apple or Microsoft.</p></footer>
+<script>
+document.querySelector(".edges").addEventListener("change", (e) => {
+  document.querySelector(".tablet").dataset.edge = e.target.value;
+});
+</script>
+</body>
+</html>

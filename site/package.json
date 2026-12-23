@@ -1,0 +1,19 @@
+{
+  "name": "second-screen-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/*.test.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@x402/core": "^2.35.0",
+    "@x402/evm": "^2.35.0",
+    "@x402/hono": "^2.35.0",
+    "hono": "^4.13.28"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
