@@ -63,6 +63,12 @@ h3 { font-size: 1.1rem; font-weight: 600; }
 .edges label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
 .edges input { position: absolute; opacity: 0; pointer-events: none; }
 
+.pictures { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 24px; padding-bottom: 96px; }
+.pictures figure:first-child, .pictures .small { grid-column: 1 / -1; }
+.pictures img { display: block; width: 100%; height: auto; border-radius: 16px; }
+.pictures figcaption { color: var(--soft); margin-top: 12px; }
+.pictures .small { margin-top: 0; }
+
 .facts dl { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 64px; border-top: 1px solid var(--line); }
 .facts dl > div { padding: 24px 0; border-bottom: 1px solid var(--line); }
 dt { font-weight: 600; font-size: 1.1rem; }
@@ -85,8 +91,9 @@ pre { background: var(--back); border-radius: 10px; padding: 16px 18px; overflow
 footer { padding: 48px 0; color: var(--soft); font-size: .9rem; }
 
 @media (max-width: 860px) {
-  .hero, .support, .facts dl, #setup ol { grid-template-columns: minmax(0, 1fr); }
+  .hero, .support, .pictures, .facts dl, #setup ol { grid-template-columns: minmax(0, 1fr); }
   .hero { padding: 32px 0 72px; gap: 48px; }
+  .pictures { padding-bottom: 72px; }
   #setup { padding: 72px 0; }
   .support { padding: 28px 22px; gap: 32px; }
 }
