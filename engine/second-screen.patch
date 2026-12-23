@@ -1,5 +1,5 @@
 diff --git a/rust/core/media-policy/src/display_policy.rs b/rust/core/media-policy/src/display_policy.rs
-index b2a8ba0..443f5b9 100644
+index b2a8ba0..e80728e 100644
 --- a/rust/core/media-policy/src/display_policy.rs
 +++ b/rust/core/media-policy/src/display_policy.rs
 @@ -320,6 +320,14 @@ pub fn client_display_scale(
@@ -17,17 +17,22 @@ index b2a8ba0..443f5b9 100644
      let full = (0, 0, target.0, target.1);
      if source.0 == 0 || source.1 == 0 || source == target {
          return full;
-@@ -333,15 +341,28 @@ pub fn letterbox(source: (u32, u32), target: (u32, u32)) -> (u32, u32, u32, u32)
+@@ -333,15 +341,33 @@ pub fn letterbox(source: (u32, u32), target: (u32, u32)) -> (u32, u32, u32, u32)
      }
      let even = |value: f64, limit: u32| ((value.round() as u32) & !1).max(2).min(limit);
      let (w, h) = (even(w, target.0), even(h, target.1));
 -    (((target.0 - w) / 2) & !1, ((target.1 - h) / 2) & !1, w, h)
-+    let y = match edge {
-+        0 => ((target.1 - h) / 2) & !1,
-+        1 => 0,
-+        _ => target.1 - h,
++    let x = match edge {
++        3 => 0,
++        4 => target.0 - w,
++        _ => ((target.0 - w) / 2) & !1,
 +    };
-+    (((target.0 - w) / 2) & !1, y, w, h)
++    let y = match edge {
++        1 => 0,
++        2 => target.1 - h,
++        _ => ((target.1 - h) / 2) & !1,
++    };
++    (x, y, w, h)
  }
  /// Where the display's picture sits in the stream, or None when it fills the
  /// stream: a display of another shape is letterboxed (see `letterbox`).
@@ -49,33 +54,36 @@ index b2a8ba0..443f5b9 100644
  }
  /// A point the client gives as fractions of the whole stream, black bars
 diff --git a/rust/core/media-policy/src/display_policy/tests.rs b/rust/core/media-policy/src/display_policy/tests.rs
-index 3d46502..68f6575 100644
+index 3d46502..780434e 100644
 --- a/rust/core/media-policy/src/display_policy/tests.rs
 +++ b/rust/core/media-policy/src/display_policy/tests.rs
-@@ -480,6 +480,8 @@ fn other_shapes_are_centred_with_bars() {
+@@ -480,6 +480,10 @@ fn other_shapes_are_centred_with_bars() {
      // Within a pixel of the stream's shape fills it.
      assert_eq!(letterbox((1921, 1080), (1920, 1080)), (0, 0, 1920, 1080));
      assert_eq!(letterbox((0, 0), (1920, 1080)), (0, 0, 1920, 1080));
 +    assert_eq!(letterbox_at((2360, 1440), (2360, 1640), 1), (0, 0, 2360, 1440));
 +    assert_eq!(letterbox_at((2360, 1432), (2360, 1640), 2), (0, 208, 2360, 1432));
++    assert_eq!(letterbox_at((2064, 1640), (2360, 1640), 3), (0, 0, 2064, 1640));
++    assert_eq!(letterbox_at((2072, 1640), (2360, 1640), 4), (288, 0, 2072, 1640));
  }
  #[test]
  fn touch_on_a_letterboxed_stream_lands_on_the_picture_not_the_bars() {
 diff --git a/rust/core/media-policy/src/rtsp.rs b/rust/core/media-policy/src/rtsp.rs
-index e83aa06..d17c9d0 100644
+index e83aa06..532dc50 100644
 --- a/rust/core/media-policy/src/rtsp.rs
 +++ b/rust/core/media-policy/src/rtsp.rs
-@@ -41,6 +41,9 @@ pub struct Negotiated {
+@@ -41,6 +41,10 @@ pub struct Negotiated {
      pub display_width: u32,
      #[serde(default)]
      pub display_height: u32,
-+    /// Where a display of another shape sits: 0 in the middle, 1 at the top, 2 at the bottom.
++    /// Where a display of another shape sits: 0 in the middle, 1 at the top, 2 at the bottom,
++    /// 3 at the left, 4 at the right.
 +    #[serde(default)]
 +    pub picture_edge: u8,
      pub fps: u32,
      #[serde(default)]
      pub rate_millihz: u32,
-@@ -181,6 +184,7 @@ impl Default for Negotiated {
+@@ -181,6 +185,7 @@ impl Default for Negotiated {
              height: 1080,
              display_width: 0,
              display_height: 0,
@@ -479,10 +487,10 @@ index de29dc8..08f41f8 100644
                  match s.launch.nucleus {
 diff --git a/rust/host/stream/src/strip.rs b/rust/host/stream/src/strip.rs
 new file mode 100644
-index 0000000..f5ef0b6
+index 0000000..725b99d
 --- /dev/null
 +++ b/rust/host/stream/src/strip.rs
-@@ -0,0 +1,587 @@
+@@ -0,0 +1,650 @@
 +//! Second Screen's music and volume strip. The Second Screen app draws it and acts on its taps;
 +//! this places it in the stream, keeps the Windows monitor out of its way and holds its taps
 +//! back from Windows. Its picture travels as the couch menu's panel, which these streams lack.
@@ -501,51 +509,77 @@ index 0000000..f5ef0b6
 +const EDGE_ZONE: u32 = 32;
 +const MAX_TAPS: usize = 256;
 +
++/// The side of the stream the strip is on.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Edge {
++    Bottom,
++    Top,
++    Left,
++    Right,
++}
++
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 +pub struct Layout {
++    pub x: u32,
 +    pub y: u32,
++    pub width: u32,
 +    pub height: u32,
-+    pub top: bool,
++    pub edge: Edge,
 +    /// Like an auto-hidden taskbar: the monitor keeps the whole stream.
 +    pub hide: bool,
 +    /// Controls only: the strip is the whole picture.
 +    pub all: bool,
 +}
 +
-+pub fn layout(launch: &Launch, height: u32) -> Option<Layout> {
++pub fn layout(launch: &Launch, (width, height): (u32, u32)) -> Option<Layout> {
 +    let screen = launch.options.get(SCREEN)?;
 +    if screen == "controls" {
-+        return Some(Layout { y: 0, height, top: true, hide: false, all: true });
++        return Some(Layout { x: 0, y: 0, width, height, edge: Edge::Top, hide: false, all: true });
 +    }
-+    let (percent, top, hide) = settings(&launch.client.extra);
-+    Some(split(height, percent, top, hide)).filter(|_| screen == "both")
++    let (percent, edge, hide) = settings(&launch.client.extra);
++    Some(split((width, height), percent, edge, hide)).filter(|_| screen == "both")
 +}
-+fn settings(extra: &BTreeMap<String, Value>) -> (u32, bool, bool) {
++fn settings(extra: &BTreeMap<String, Value>) -> (u32, Edge, bool) {
 +    let percent = extra.get("strip_percent").and_then(Value::as_u64).unwrap_or(12);
 +    let on = |key: &str| extra.get(key) == Some(&Value::Bool(true));
-+    (percent.clamp(5, 40) as u32, on("strip_top"), on("strip_hide"))
++    let edge = match extra.get("strip_edge").and_then(Value::as_str) {
++        Some("top") => Edge::Top,
++        Some("left") => Edge::Left,
++        Some("right") => Edge::Right,
++        // As the app saved it before the strip could go to a side.
++        None if on("strip_top") => Edge::Top,
++        _ => Edge::Bottom,
++    };
++    (percent.clamp(5, 40) as u32, edge, on("strip_hide"))
 +}
 +/// The encoder's blocks are 16 pixels, so the strip starts and the picture ends on one.
-+fn split(height: u32, percent: u32, top: bool, hide: bool) -> Layout {
-+    let wanted = height * percent / 100;
-+    let (y, height) = if top {
-+        (0, wanted.next_multiple_of(16))
-+    } else {
-+        let y = (height - wanted) / 16 * 16;
-+        (y, height - y)
++fn split((width, height): (u32, u32), percent: u32, edge: Edge, hide: bool) -> Layout {
++    let first = |length: u32| (0, (length * percent / 100).next_multiple_of(16));
++    let last = |length: u32| {
++        let start = (length - length * percent / 100) / 16 * 16;
++        (start, length - start)
 +    };
-+    Layout { y, height, top, hide, all: false }
++    let ((x, width), (y, height)) = match edge {
++        Edge::Bottom => ((0, width), last(height)),
++        Edge::Top => ((0, width), first(height)),
++        Edge::Left => (first(width), (0, height)),
++        Edge::Right => (last(width), (0, height)),
++    };
++    Layout { x, y, width, height, edge, hide, all: false }
 +}
 +
 +/// Gives the Windows monitor the part of the stream the strip leaves.
 +pub fn shape(stream: &mut butterpollo_media_policy::rtsp::Negotiated, launch: &Launch) {
-+    let Some(strip) = layout(launch, stream.height) else { return };
++    let Some(strip) = layout(launch, (stream.width, stream.height)) else { return };
 +    if strip.all {
 +        (stream.display_width, stream.display_height) = BLANK_SIZE;
 +    } else if !strip.hide {
-+        (stream.display_width, stream.display_height) =
-+            (stream.width, stream.height - strip.height);
-+        stream.picture_edge = if strip.top { 2 } else { 1 };
++        (stream.display_width, stream.display_height, stream.picture_edge) = match strip.edge {
++            Edge::Bottom => (stream.width, stream.height - strip.height, 1),
++            Edge::Top => (stream.width, stream.height - strip.height, 2),
++            Edge::Right => (stream.width - strip.width, stream.height, 3),
++            Edge::Left => (stream.width - strip.width, stream.height, 4),
++        };
 +    }
 +}
 +
@@ -556,7 +590,7 @@ index 0000000..f5ef0b6
 +    stream: &butterpollo_media_policy::rtsp::Negotiated,
 +    config: &butterpollo_config::config::Config,
 +) -> Option<Result<crate::display_session::StreamPreparation>> {
-+    layout(launch, stream.height).filter(|strip| strip.all)?;
++    layout(launch, (stream.width, stream.height)).filter(|strip| strip.all)?;
 +    Some(crate::display_session::Ready::window(
 +        h,
 +        stream,
@@ -654,7 +688,7 @@ index 0000000..f5ef0b6
 +        let mode = s.stream_mode();
 +        let shown = couch_menu::Shared::is_open(s.couch_menu.load());
 +        let mut taps = Vec::new();
-+        if let Some(strip) = layout(&s.launch, mode.height) {
++        if let Some(strip) = layout(&s.launch, (mode.width, mode.height)) {
 +            let size = (mode.width, mode.height);
 +            inputs.retain(|event| !self.claims(event, size, strip, shown, &mut taps));
 +        }
@@ -789,16 +823,22 @@ index 0000000..f5ef0b6
 +        taps: &mut Vec<(&'static str, u32, i32, i32)>,
 +    ) -> bool {
 +        let hidden = strip.hide && !shown;
-+        let inside = |(_, y): (f32, f32)| {
-+            let y = y * height as f32;
-+            match (hidden, strip.top) {
-+                (false, _) => y >= strip.y as f32 && y < (strip.y + strip.height) as f32,
-+                (true, true) => y < EDGE_ZONE as f32,
-+                (true, false) => y >= (height - EDGE_ZONE) as f32,
++        let inside = |(x, y): (f32, f32)| {
++            let (x, y) = (x * width as f32, y * height as f32);
++            match (hidden, strip.edge) {
++                _ if strip.all => true,
++                (false, Edge::Bottom) => y >= strip.y as f32,
++                (false, Edge::Top) => y < strip.height as f32,
++                (false, Edge::Left) => x < strip.width as f32,
++                (false, Edge::Right) => x >= strip.x as f32,
++                (true, Edge::Top) => y < EDGE_ZONE as f32,
++                (true, Edge::Bottom) => y >= (height - EDGE_ZONE) as f32,
++                (true, Edge::Left) => x < EDGE_ZONE as f32,
++                (true, Edge::Right) => x >= (width - EDGE_ZONE) as f32,
 +            }
 +        };
 +        let mut tell = |kind: &'static str, id: u32, (x, y): (f32, f32)| {
-+            let (x, y) = (x * width as f32, y * height as f32 - strip.y as f32);
++            let (x, y) = (x * width as f32 - strip.x as f32, y * height as f32 - strip.y as f32);
 +            taps.push((kind, id, x as i32, y as i32));
 +        };
 +        let down = if hidden { "show" } else { "down" };
@@ -921,10 +961,10 @@ index 0000000..f5ef0b6
 +        .filter(|s| !s.stopping())
 +        .filter_map(|s| {
 +            let mode = s.stream_mode();
-+            let strip = layout(&s.launch, mode.height)?;
++            let strip = layout(&s.launch, (mode.width, mode.height))?;
 +            Some(json!({
 +                "id": s.launch.id, "uuid": s.launch.client.uuid,
-+                "width": mode.width, "height": strip.height,
++                "width": strip.width, "height": strip.height,
 +                "all": strip.all, "hide": strip.hide,
 +                "shown": couch_menu::Shared::is_open(s.couch_menu.load()),
 +            }))
@@ -941,8 +981,8 @@ index 0000000..f5ef0b6
 +pub fn draw(h: &Shared, id: &str, y: u32, rgba: &[u8]) -> Result<()> {
 +    let s = stream(h, id)?;
 +    let mode = s.stream_mode();
-+    let strip = layout(&s.launch, mode.height).context("this stream has no strip")?;
-+    let row = mode.width as usize * 4;
++    let strip = layout(&s.launch, (mode.width, mode.height)).context("this stream has no strip")?;
++    let row = strip.width as usize * 4;
 +    let (start, total) = (y as usize * row, strip.height as usize * row);
 +    ensure!(
 +        !rgba.is_empty() && rgba.len().is_multiple_of(row) && start + rgba.len() <= total,
@@ -960,8 +1000,8 @@ index 0000000..f5ef0b6
 +    s.couch_menu.refuse(None);
 +    s.couch_menu.open().map_err(anyhow::Error::msg)?;
 +    s.couch_menu.publish(couch_menu::Frame {
-+        origin: [0, strip.y],
-+        size: [mode.width, strip.height],
++        origin: [strip.x, strip.y],
++        size: [strip.width, strip.height],
 +        target: [mode.width, mode.height],
 +        scale: 1,
 +        rgba: image,
@@ -999,16 +1039,47 @@ index 0000000..f5ef0b6
 +
 +    #[test]
 +    fn the_strip_and_the_monitor_share_the_stream() {
-+        let bottom = split(1640, 12, false, false);
++        let bottom = split(SIZE, 12, Edge::Bottom, false);
 +        assert_eq!((bottom.y, bottom.height), (1440, 200));
-+        let top = split(1640, 12, true, false);
++        let top = split(SIZE, 12, Edge::Top, false);
 +        assert_eq!((top.y, top.height), (0, 208));
 +        assert!((bottom.height % 2, top.height % 2) == (0, 0));
++        let left = split(SIZE, 12, Edge::Left, false);
++        assert_eq!((left.x, left.y, left.width, left.height), (0, 0, 288, 1640));
++        let right = split(SIZE, 12, Edge::Right, false);
++        assert_eq!((right.x, right.y, right.width, right.height), (2064, 0, 296, 1640));
++    }
++
++    #[test]
++    fn a_strip_at_a_side_takes_only_its_own_taps() {
++        let to = |x: i16| Input::Absolute { x, y: 800, width: 2360, height: 1640 };
++        for (edge, on, off, first) in [(Edge::Left, 100, 1000, 100), (Edge::Right, 2164, 1000, 100)] {
++            for hide in [false, true] {
++                let strip = split(SIZE, 12, edge, hide);
++                let (mut pointer, mut taps) = (Pointer::default(), Vec::new());
++                assert!(!pointer.claims(&to(off), SIZE, strip, true, &mut taps));
++                assert!(pointer.claims(&to(on), SIZE, strip, true, &mut taps));
++                assert!(pointer.claims(&button(true), SIZE, strip, true, &mut taps));
++                assert_eq!(taps, [("down", 1, first, 800)]);
++                // Out of sight, only the edge itself is left.
++                assert_eq!(Pointer::default().claims(&to(on), SIZE, strip, false, &mut taps), !hide);
++                let end = if edge == Edge::Left { 0 } else { 2360 };
++                assert!(Pointer::default().claims(&to(end), SIZE, strip, false, &mut taps));
++            }
++        }
++    }
++
++    #[test]
++    fn the_edge_comes_from_the_app() {
++        let edge = |key: &str, value: Value| settings(&BTreeMap::from([(key.to_owned(), value)])).1;
++        assert_eq!(edge("strip_edge", json!("left")), Edge::Left);
++        assert_eq!(edge("strip_edge", json!("bottom")), Edge::Bottom);
++        assert_eq!(edge("strip_top", json!(true)), Edge::Top);
 +    }
 +
 +    #[test]
 +    fn a_drag_stays_where_it_started() {
-+        let strip = split(1640, 12, false, false);
++        let strip = split(SIZE, 12, Edge::Bottom, false);
 +        let mut pointer = Pointer::default();
 +        let mut taps = Vec::new();
 +        let mut run = |event: Input| pointer.claims(&event, SIZE, strip, true, &mut taps);
@@ -1058,7 +1129,7 @@ index 0000000..f5ef0b6
 +
 +    #[test]
 +    fn a_hidden_strip_answers_only_at_its_edge() {
-+        let strip = split(1640, 12, false, true);
++        let strip = split(SIZE, 12, Edge::Bottom, true);
 +        let mut pointer = Pointer::default();
 +        let mut taps = Vec::new();
 +        assert!(!pointer.claims(&at(1500), SIZE, strip, false, &mut taps));
@@ -1614,7 +1685,7 @@ index d8a4d24..a9d359c 100644
      State(h): State<Shared>,
      Extension(connection): Extension<Connection>,
 diff --git a/rust/windows/abi/src/shaders/color.hlsl b/rust/windows/abi/src/shaders/color.hlsl
-index e1d29e4..163c9a3 100644
+index e1d29e4..1e490e6 100644
 --- a/rust/windows/abi/src/shaders/color.hlsl
 +++ b/rust/windows/abi/src/shaders/color.hlsl
 @@ -65,7 +65,7 @@ float3 hlg(float3 light) {
@@ -1633,7 +1704,7 @@ index e1d29e4..163c9a3 100644
 -    float2 at = target + 0.5 - (float2(targetSize) - size) * 0.5;
 +    // `toneMap`'s second byte is the stream's `picture_edge`.
 +    uint edge = toneMap >> 8;
-+    float2 anchor = float2(0.5, edge == 0 ? 0.5 : edge == 1 ? 0.0 : 1.0);
++    float2 anchor = float2(edge == 3 ? 0.0 : edge == 4 ? 1.0 : 0.5, edge == 1 ? 0.0 : edge == 2 ? 1.0 : 0.5);
 +    float2 at = target + 0.5 - (float2(targetSize) - size) * anchor;
      p = at / scale - 0.5;
      footprint = 1 / scale;
