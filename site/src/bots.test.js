@@ -12,6 +12,8 @@ test("people and search engines read for free", () => {
     "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0",
     "Mozilla/5.0 (Linux; Android 14; CUBOT X70) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
     "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)",
+    "Mozilla/5.0 (compatible; Google-Site-Verification/1.0)",
     "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
   ]) assert.equal(pays(agent), false, agent);
 });

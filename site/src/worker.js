@@ -8,8 +8,8 @@ import { mustPay } from "./bots.js";
 const app = new Hono();
 
 app.use("*", (c, next) => {
-  // The fee is for a page, not again for each picture on it.
-  if (!mustPay(c.req.raw.headers) || /\.(css|webp)$/.test(c.req.path)) return next();
+  // The fee is for a page, not again for each picture on it, nor for the files that tell bots what is here.
+  if (!mustPay(c.req.raw.headers) || /\.(css|webp|txt|xml)$/.test(c.req.path)) return next();
   const { NETWORK: network, PAY_TO: payTo, FACILITATOR: url, PRICE: price } = c.env;
   if (!/^0x[0-9a-fA-F]{40}$/.test(payTo)) {
     return c.json({ error: "Bots pay for this page, and payments aren't set up yet." }, 503);

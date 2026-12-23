@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# Programs other than search engines pay for the page: https://www.x402.org
+Sitemap: https://second-screen.iacobvali.workers.dev/sitemap.xml
