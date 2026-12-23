@@ -4,6 +4,8 @@ permissions:
 on:
   workflow_dispatch:
   push:
+    # Releases use an engine that was already built, and with only branches named here, tags don't start it.
+    branches-ignore: [main]
     paths: ['engine/*.patch', '.github/workflows/engine.yml']
 env:
   TAG: v7.9.3
