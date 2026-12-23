@@ -31,7 +31,18 @@ struct Places {
 
 impl Places {
     fn new(width: f32, height: f32, full: bool, volumes: usize, scroll: f32) -> Self {
-        let (cover, title, buttons, sliders, least) = if full {
+        // At a side: the music at the top, as big as the width allows, and the sliders below.
+        let (cover, title, buttons, sliders, least) = if height > width * 3.0 {
+            let cover = Rect::new(width * 0.1, width * 0.1, width * 0.8, width * 0.8);
+            let title = Rect::new(width * 0.05, cover.bottom() + width * 0.03, width * 0.9, width * 0.22);
+            let (button, row) = (width * 0.25, title.bottom() + width * 0.05);
+            let buttons = [-1.0, 0.0, 1.0]
+                .map(|i: f32| Rect::new(width / 2.0 + i * button * 1.2 - button / 2.0, row, button, button));
+            let top = row + button + width * 0.15;
+            let sliders = Rect::new(width * 0.03, top, width * 0.94, height - top - width * 0.1);
+            // Room for three, unless their icons get too small to tap.
+            (cover, title, buttons, sliders, (sliders.w / 3.0).max(72.0))
+        } else if full {
             // The music on one half, the sliders on the other.
             let wide = width >= height;
             let (w, h) = if wide { (width / 2.0, height) } else { (width, height / 2.0) };
@@ -48,9 +59,7 @@ impl Places {
             } else {
                 Rect::new(width * 0.04, h, width * 0.92, h * 0.94)
             };
-            // At a side there is room for three.
-            let least = if height > width * 3.0 { (sliders.w / 3.0).max(72.0) } else { width.min(height) * 0.17 };
-            (cover, title, buttons, sliders, least)
+            (cover, title, buttons, sliders, width.min(height) * 0.17)
         } else {
             let pad = height * 0.1;
             let side = height - pad * 2.0;
