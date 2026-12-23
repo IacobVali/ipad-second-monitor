@@ -7,6 +7,8 @@ sound on the device you pick. Free and open source.
 - **Sound where you want it.** This PC, the tablet or the phone (and the headphones paired with it). Switch any time.
 - **Music and volume controls.** Album cover, previous / play / next, and a volume slider for each program and the PC, on
   their own or beside the monitor. Tap a slider's icon to mute it.
+- **Voice chat buttons, if you want them.** Mute and deafen for Discord and TeamSpeak 3 while they're open, and a button that
+  locks the PC. All are off until you turn them on in the app.
 - **Taps don't steal your mouse.** A tap on the tablet works like a finger on a touchscreen: the pointer stays where it is, and
   the window you were using comes back. Only title bars and menus of older programs, and programs running as
   administrator, still borrow the mouse for a moment. A switch per device turns taps off.
@@ -45,6 +47,16 @@ To find a new version, the app asks GitHub each time you open its window.
 
 The **…** button on a device's card sets the controls' size and place, and can hide them until you tap that
 edge. Changes apply the next time you open the screen.
+
+### Extra buttons
+
+Turn them on under **Extra buttons in the controls**; they show at once.
+
+- **Discord** needs a key for each button, once: in Discord's **Settings → Keybinds**, add **Toggle Mute**, click
+  **Record Keybind**, and tap the Discord microphone on your device. Do the same with **Toggle Deafen** and the headphones.
+  Discord doesn't tell other programs whether you're muted, so these buttons don't show it.
+- **TeamSpeak 3** needs nothing else: its buttons work while you're on a server and show what's muted. If they stay grey there,
+  turn on **ClientQuery** in TeamSpeak's **Tools → Options → Addons**.
 
 In Moonlight's settings, use:
 

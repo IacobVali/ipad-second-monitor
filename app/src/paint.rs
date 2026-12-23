@@ -14,7 +14,7 @@ use windows::{
             WindowsAndMessaging::{DestroyIcon, HICON},
         },
     },
-    core::{HSTRING, Interface, Result, w},
+    core::{HSTRING, Interface, PCWSTR, Result, w},
 };
 use windows::Foundation::Numerics::Vector2;
 
@@ -136,9 +136,18 @@ impl Painter {
 
     /// One line, cut with "…" when too long.
     pub fn text(&self, text: &str, rect: Rect, size: f32, color: D2D1_COLOR_F, centred: bool) -> Result<()> {
+        self.write_in(w!("Segoe UI"), text, rect, size, color, centred)
+    }
+
+    /// One of Windows' own symbols.
+    pub fn symbol(&self, symbol: &str, rect: Rect, color: D2D1_COLOR_F) -> Result<()> {
+        self.write_in(w!("Segoe MDL2 Assets"), symbol, rect, rect.h * 0.9, color, true)
+    }
+
+    fn write_in(&self, font: PCWSTR, text: &str, rect: Rect, size: f32, color: D2D1_COLOR_F, centred: bool) -> Result<()> {
         unsafe {
             let format = self.write.CreateTextFormat(
-                w!("Segoe UI"), None, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                font, None, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL, size, w!(""),
             )?;
             format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
@@ -255,13 +264,15 @@ impl Painter {
     }
 
     pub fn icon(&mut self, program: &str, rect: Rect, grey: bool) -> Result<()> {
-        if !self.icons.contains_key(program) {
+        // The same program's icon comes in two sizes.
+        let key = format!("{program}\n{}", rect.w);
+        if !self.icons.contains_key(&key) {
             // Without its own: Windows' icon for programs.
             let icon = self.read_icon(program, 0, rect.w).or_else(|_| self.read_icon("shell32.dll", 2, rect.w));
             let pair = icon.and_then(|icon| Ok((self.grey(&icon)?, icon))).ok();
-            self.icons.insert(program.to_owned(), pair);
+            self.icons.insert(key.clone(), pair);
         }
-        match self.icons.get(program) {
+        match self.icons.get(&key) {
             Some(Some((faded, icon))) => self.picture(if grey { faded } else { icon }, rect),
             _ => self.fill(rect, rect.w * 0.2, DIM),
         }

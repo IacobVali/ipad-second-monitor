@@ -3,6 +3,7 @@ mod audio;
 mod cursor;
 mod display;
 mod engine;
+mod extras;
 mod hotspot;
 mod install;
 mod look;

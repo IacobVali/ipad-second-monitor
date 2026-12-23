@@ -1,5 +1,5 @@
 //! The window.
-use crate::{hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, soundtest,
+use crate::{extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, soundtest,
     system, tray, update::{self, Update}};
 use eframe::egui::{self, RichText};
 use std::{
@@ -9,6 +9,12 @@ use std::{
 };
 
 pub const TITLE: &str = "Second Screen";
+/// Each extra button's setting, name and explanation.
+const EXTRAS: [(&str, &str, &str); 3] = [
+    (extras::DISCORD, "Discord mute and deafen", "Shown while Discord is open."),
+    (extras::TEAMSPEAK, "TeamSpeak mute and deafen", "Shown while TeamSpeak 3 is open. Works while you're on a server."),
+    (extras::LOCK, "Lock this PC", ""),
+];
 
 /// Two overlapping screens for the window and the tray; icon.ico is the same picture for the file itself.
 pub fn icon() -> (Vec<u8>, u32) {
@@ -179,6 +185,8 @@ struct App {
     sound: String,
     autostart: bool,
     keep_focus: bool,
+    /// The switches of `EXTRAS`.
+    extras: [bool; 3],
     want_hotspot: bool,
     /// The controls' settings being changed, by device.
     strips: HashMap<String, Strip>,
@@ -558,6 +566,26 @@ impl App {
         });
     }
 
+    fn extra_buttons(&mut self, ui: &mut egui::Ui) {
+        look::section(ui, "Extra buttons in the controls");
+        look::card(ui, false, |ui| {
+            ui.spacing_mut().item_spacing.y = 14.0;
+            for (on, (name, text, about)) in self.extras.iter_mut().zip(EXTRAS) {
+                if look::switch(ui, on, text, about) {
+                    system::set_setting(name, if *on { "on" } else { "" });
+                }
+                if *on && name == extras::DISCORD {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        look::note(ui, "Once, in Discord: Settings, Keybinds, Add a Keybind.");
+                        look::note(ui, "1. Choose \"Toggle Mute\", click Record Keybind, then tap the Discord microphone on your device.");
+                        look::note(ui, "2. Do the same with \"Toggle Deafen\" and the headphones.");
+                    });
+                }
+            }
+        });
+    }
+
     fn this_pc(&mut self, ui: &mut egui::Ui, s: &State) {
         look::section(ui, "This PC");
         look::card(ui, false, |ui| {
@@ -644,6 +672,7 @@ impl eframe::App for App {
                     });
                 }
                 if !s.running || self.page == Page::Main {
+                    self.extra_buttons(ui);
                     self.this_pc(ui, &s);
                     let quit = look::row(ui, |ui| look::note(ui, format!("Version {}", update::VERSION)), |ui| {
                         let about = "Stops all screens. Closing the window keeps them running.";
@@ -692,6 +721,7 @@ pub fn run() {
             forget: None,
             sound: system::setting("sound"),
             autostart: system::starts_with_windows(),
+            extras: EXTRAS.map(|(name, ..)| system::setting(name) == "on"),
             keep_focus: !system::setting("keep-taps-focus").is_empty(),
             want_hotspot: system::setting("hotspot") == "on",
             strips: HashMap::new(),

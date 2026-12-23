@@ -3,6 +3,8 @@ use std::{os::windows::process::CommandExt, process::Command};
 use windows::{
     Win32::{
         Foundation::CloseHandle,
+        NetworkManagement::IpHelper::{GAA_FLAG_SKIP_DNS_SERVER, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH},
+        Networking::WinSock::{AF_INET, SOCKADDR_IN},
         System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
         UI::{
             Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
@@ -67,6 +69,34 @@ pub fn elevated(args: &str) -> Result<u32, String> {
         let _ = CloseHandle(info.hProcess);
     }
     Ok(code)
+}
+
+/// This PC's addresses on networks that exist only inside it, for Linux and virtual machines.
+pub fn inside_addresses() -> Vec<String> {
+    let mut size = 64 * 1024;
+    let mut list = vec![0u64; size as usize / 8];
+    let first: *mut IP_ADAPTER_ADDRESSES_LH = list.as_mut_ptr().cast();
+    let mut found = vec![];
+    unsafe {
+        if GetAdaptersAddresses(AF_INET.0 as u32, GAA_FLAG_SKIP_DNS_SERVER, None, Some(first), &mut size) != 0 {
+            return found;
+        }
+        let mut adapter = first;
+        while let Some(a) = adapter.as_ref() {
+            let name = a.FriendlyName.to_string().unwrap_or_default();
+            // Other "vEthernet" networks can be the real one, shared with a virtual machine.
+            if name.starts_with("vEthernet (WSL") || name.starts_with("vEthernet (Default Switch") {
+                let mut at = a.FirstUnicastAddress;
+                while let Some(address) = at.as_ref() {
+                    let ip = (*address.Address.lpSockaddr.cast::<SOCKADDR_IN>()).sin_addr.S_un.S_addr;
+                    found.push(std::net::Ipv4Addr::from(ip.to_ne_bytes()).to_string());
+                    at = address.Next;
+                }
+            }
+            adapter = a.Next;
+        }
+    }
+    found
 }
 
 pub fn basic_auth(user: &str, password: &str) -> String {

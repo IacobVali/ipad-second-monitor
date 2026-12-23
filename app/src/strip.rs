@@ -2,6 +2,7 @@
 //! The engine puts the picture into the stream and sends the taps.
 use crate::{
     engine::{Engine, Screen, Tap},
+    extras::{Extra, Extras, Kind},
     media::{self, Button, PC, Track, Volume, percent},
     paint::{BLUE, DIM, GREY, Painter, Rect, WHITE},
 };
@@ -19,6 +20,7 @@ struct Places {
     cover: Rect,
     title: Rect,
     buttons: [Rect; 3],
+    extras: Vec<Rect>,
     /// One per volume, the PC's last.
     cells: Vec<Rect>,
     /// Where the programs' cells show; the PC's is outside it.
@@ -30,36 +32,48 @@ struct Places {
 }
 
 impl Places {
-    fn new(width: f32, height: f32, full: bool, volumes: usize, scroll: f32) -> Self {
+    fn new(width: f32, height: f32, full: bool, volumes: usize, extras: usize, scroll: f32) -> Self {
+        let columns = extras.div_ceil(2) as f32;
+        // A program's two buttons above each other.
+        let grid = |x: f32, y: f32, size: f32| -> Vec<Rect> {
+            (0..extras).map(|i| Rect::new(x + (i / 2) as f32 * size, y + (i % 2) as f32 * size, size, size)).collect()
+        };
         // At a side: the music at the top, as big as the width allows, and the sliders below.
-        let (cover, title, buttons, sliders, least) = if height > width * 3.0 {
+        let (cover, title, buttons, extras, sliders, least) = if height > width * 3.0 {
             let cover = Rect::new(width * 0.1, width * 0.1, width * 0.8, width * 0.8);
             let title = Rect::new(width * 0.05, cover.bottom() + width * 0.03, width * 0.9, width * 0.22);
             let (button, row) = (width * 0.25, title.bottom() + width * 0.05);
             let buttons = [-1.0, 0.0, 1.0]
                 .map(|i: f32| Rect::new(width / 2.0 + i * button * 1.2 - button / 2.0, row, button, button));
-            let top = row + button + width * 0.15;
+            let size = width * 0.3;
+            let extra = grid((width - columns * size) / 2.0, row + button + width * 0.05, size);
+            let top = extra.iter().map(|r| r.bottom()).fold(row + button, f32::max) + width * 0.15;
             let sliders = Rect::new(width * 0.03, top, width * 0.94, height - top - width * 0.1);
             // Room for three, unless their icons get too small to tap.
-            (cover, title, buttons, sliders, (sliders.w / 3.0).max(72.0))
+            (cover, title, buttons, extra, sliders, (sliders.w / 3.0).max(72.0))
         } else if full {
             // The music on one half, the sliders on the other.
             let wide = width >= height;
             let (w, h) = if wide { (width / 2.0, height) } else { (width, height / 2.0) };
-            let side = (h * 0.52).min(w * 0.7);
+            let some = if extras > 0 { 1.0 } else { 0.0 };
+            let side = (h * (0.52 - 0.1 * some)).min(w * 0.7);
             let button = (h * 0.16).min(w * 0.2);
-            let top = (h - side - button * 2.1) / 2.0;
+            let size = (h * 0.15).min(w * 0.18);
+            let top = (h - side - button * 2.1 - size * some) / 2.0;
             let cover = Rect::new((w - side) / 2.0, top, side, side);
             let title = Rect::new(w * 0.08, top + side, w * 0.84, button * 0.9);
             let row = top + side + button * 1.0;
             let buttons = [-1.0, 0.0, 1.0]
                 .map(|i: f32| Rect::new(w / 2.0 + i * button * 1.5 - button / 2.0, row, button, button));
+            let extra = (0..extras)
+                .map(|i| Rect::new(w / 2.0 + (i as f32 - extras as f32 / 2.0) * size, row + button * 1.1, size, size))
+                .collect();
             let sliders = if wide {
                 Rect::new(w, height * 0.06, w * 0.96, height * 0.88)
             } else {
                 Rect::new(width * 0.04, h, width * 0.92, h * 0.94)
             };
-            (cover, title, buttons, sliders, width.min(height) * 0.17)
+            (cover, title, buttons, extra, sliders, width.min(height) * 0.17)
         } else {
             let pad = height * 0.1;
             let side = height - pad * 2.0;
@@ -67,8 +81,15 @@ impl Places {
             let (left, button) = (cover.right() + pad * 1.5, height * 0.56);
             let title = Rect::new(left, pad * 0.6, button * 3.0, height * 0.27);
             let buttons = [0.0, 1.0, 2.0].map(|i| Rect::new(left + i * button, height - button - pad * 0.6, button, button));
-            let start = left + button * 3.0 + pad * 2.0;
-            (cover, title, buttons, Rect::new(start, 0.0, width - start - pad, height), height * 2.2)
+            let (mut start, size) = (left + button * 3.0 + pad * 2.0, height * 0.44);
+            let mut extra = grid(start, (height - size * 2.0) / 2.0, size);
+            if extras > 0 {
+                start += columns * size + pad;
+            }
+            if let (true, Some(last)) = (extras % 2 == 1, extra.last_mut()) {
+                last.y = (height - size) / 2.0;
+            }
+            (cover, title, buttons, extra, Rect::new(start, 0.0, width - start - pad, height), height * 2.2)
         };
         let fits = (sliders.w / least + 0.01).floor().max(2.0);
         let cell = sliders.w / fits.min(volumes as f32).max(1.0);
@@ -82,7 +103,7 @@ impl Places {
                 Rect::new(x, sliders.y, cell, sliders.h)
             })
             .collect();
-        Self { cover, title, buttons, cells, window, overflow, upright: full }
+        Self { cover, title, buttons, extras, cells, window, overflow, upright: full }
     }
 
     /// A cell's icon, its slider's line and the place for its number.
@@ -114,6 +135,9 @@ impl Places {
                 return Hit::Button(button);
             }
         }
+        if let Some(i) = self.extras.iter().position(|r| r.contains(x, y)) {
+            return Hit::Extra(i);
+        }
         let seen = |i: usize| i + 1 == self.cells.len() || self.window.contains(x, y);
         let Some(i) = self.cells.iter().enumerate().position(|(i, c)| c.contains(x, y) && seen(i)) else {
             return Hit::Nothing;
@@ -135,6 +159,7 @@ impl Places {
 #[derive(Debug, PartialEq)]
 enum Hit {
     Button(Button),
+    Extra(usize),
     Slider(usize),
     Icon(usize),
     Nothing,
@@ -158,7 +183,7 @@ struct View {
     sent: Vec<u8>,
     touched: Instant,
     /// What `sent` shows, to skip drawing the same again.
-    shows: Option<(Track, Vec<Volume>, f32)>,
+    shows: Option<(Track, Vec<Volume>, Vec<Extra>, f32)>,
 }
 
 #[derive(Default)]
@@ -166,6 +191,7 @@ pub struct Strips {
     views: HashMap<String, View>,
     track: Track,
     volumes: Vec<Volume>,
+    extras: Extras,
     read: Option<Instant>,
     painter: Option<Painter>,
 }
@@ -218,12 +244,12 @@ impl Strips {
             if view.screen.hide && view.touched.elapsed() > AWAY {
                 continue;
             }
-            let shows = (self.track.clone(), self.volumes.clone(), view.scroll);
+            let shows = (self.track.clone(), self.volumes.clone(), self.extras.shown.clone(), view.scroll);
             if view.shows.as_ref() == Some(&shows) && !view.sent.is_empty() {
                 continue;
             }
             let started = Instant::now();
-            let picture = view.draw(painter, &self.track, &self.volumes).map_err(|e| e.message())?;
+            let picture = view.draw(painter, &self.track, &self.volumes, &self.extras.shown).map_err(|e| e.message())?;
             // A failed send is drawn again in full.
             let before = std::mem::take(&mut view.sent);
             if let Some((first, rows)) = changed(&before, &picture, view.screen.width as usize * 4) {
@@ -242,6 +268,7 @@ impl Strips {
         if let Ok(volumes) = media::volumes() {
             self.volumes = volumes;
         }
+        self.extras.look();
         self.read = Some(Instant::now());
     }
 
@@ -256,7 +283,7 @@ impl Strips {
             _ if was_away => return,
             _ => view.touched = Instant::now(),
         }
-        let places = view.places(self.volumes.len());
+        let places = view.places(self.volumes.len(), self.extras.shown.len());
         let (x, y) = (tap.x as f32, tap.y as f32);
         let set = |volumes: &mut [Volume], key: &str| {
             if let Some(i) = volumes.iter().position(|v| v.key == key) {
@@ -278,6 +305,7 @@ impl Strips {
                         }
                         return;
                     }
+                    Hit::Extra(i) => return self.extras.press(i),
                     Hit::Slider(i) if places.upright => Press::Maybe(Some(self.volumes[i].key.clone())),
                     Hit::Slider(i) => {
                         let key = self.volumes[i].key.clone();
@@ -325,9 +353,9 @@ impl Strips {
 }
 
 impl View {
-    fn places(&self, volumes: usize) -> Places {
+    fn places(&self, volumes: usize, extras: usize) -> Places {
         let s = &self.screen;
-        Places::new(s.width as f32, s.height as f32, s.all || s.height > s.width, volumes, self.scroll)
+        Places::new(s.width as f32, s.height as f32, s.all || s.height > s.width, volumes, extras, self.scroll)
     }
 
     fn leave(&mut self, engine: &Engine) {
@@ -337,8 +365,8 @@ impl View {
         self.touched = Instant::now().checked_sub(AWAY * 2).unwrap_or(self.touched);
     }
 
-    fn draw(&self, p: &mut Painter, track: &Track, volumes: &[Volume]) -> windows::core::Result<Vec<u8>> {
-        let places = self.places(volumes.len());
+    fn draw(&self, p: &mut Painter, track: &Track, volumes: &[Volume], extras: &[Extra]) -> windows::core::Result<Vec<u8>> {
+        let places = self.places(volumes.len(), extras.len());
         p.begin(self.screen.width, self.screen.height)?;
         p.cover(places.cover, track)?;
         let title = places.title;
@@ -353,6 +381,26 @@ impl View {
         }
         for (rect, button) in places.buttons.iter().zip([Button::Previous, Button::Play, Button::Next]) {
             p.button(*rect, button, track.playing)?;
+        }
+        for (rect, extra) in places.extras.iter().zip(extras) {
+            let part = |x: f32, y: f32, size: f32| Rect::new(rect.x + rect.w * x, rect.y + rect.h * y, rect.w * size, rect.h * size);
+            p.fill(part(0.06, 0.06, 0.88), rect.w * 0.18, DIM)?;
+            let lock = extra.kind == Kind::Lock;
+            let symbol = match extra.kind {
+                Kind::DiscordMic | Kind::SpeakMic => "\u{E720}",
+                Kind::DiscordSound | Kind::SpeakSound => "\u{E7F6}",
+                Kind::Lock => "\u{E72E}",
+            };
+            let at = if lock { part(0.25, 0.25, 0.5) } else { part(0.16, 0.16, 0.5) };
+            // TeamSpeak can't be muted while it is on no server.
+            let ready = extra.muted.is_some() || !matches!(extra.kind, Kind::SpeakMic | Kind::SpeakSound);
+            p.symbol(symbol, at, if ready { WHITE } else { GREY })?;
+            if extra.muted == Some(true) {
+                p.strike(at)?;
+            }
+            if !lock {
+                p.icon(&extra.program, part(0.58, 0.58, 0.32), !ready)?;
+            }
         }
         for (i, volume) in volumes.iter().enumerate() {
             let pc = volume.key == PC;
@@ -416,7 +464,7 @@ mod tests {
     #[test]
     fn sliders_turn_places_into_volumes() {
         for (width, height, full) in [(2360.0, 200.0, false), (2360.0, 1178.0, true), (288.0, 1640.0, true)] {
-            let places = Places::new(width, height, full, 3, 0.0);
+            let places = Places::new(width, height, full, 3, 0, 0.0);
             for (i, cell) in places.cells.iter().enumerate() {
                 let (icon, line, _) = places.parts(*cell);
                 assert!(line.w > 0.0 && line.h > 0.0 && cell.right() <= width);
@@ -433,7 +481,7 @@ mod tests {
 
     #[test]
     fn the_pc_stays_in_sight_when_programs_scroll() {
-        let places = Places::new(2360.0, 200.0, false, 12, 1e9);
+        let places = Places::new(2360.0, 200.0, false, 12, 0, 1e9);
         let pc = places.cells[11];
         assert!(places.overflow > 0.0 && (pc.right() - 2340.0).abs() < 1.0);
         assert!((places.cells[10].right() - pc.x).abs() < 1.0);
@@ -446,7 +494,7 @@ mod tests {
         let mut strips = Strips { volumes: media::examples(), ..Default::default() };
         let screen = Screen { id: "s".into(), width: 2360, height: 200, all: false, hide: false };
         let view = View { screen, scroll: 0.0, press: None, sent: vec![0], touched: Instant::now(), shows: None };
-        let places = view.places(strips.volumes.len());
+        let places = view.places(strips.volumes.len(), 0);
         strips.views.insert("s".into(), view);
         let (icon, line, _) = places.parts(places.cells[0]);
         let (x, y) = ((icon.x + icon.w / 2.0) as i32, (icon.y + icon.h / 2.0) as i32);
@@ -466,6 +514,29 @@ mod tests {
     }
 
     #[test]
+    fn extra_buttons_have_their_own_place() {
+        for (width, height, full) in
+            [(2360.0, 200.0, false), (1640.0, 192.0, false), (2360.0, 1640.0, true), (1178.0, 2556.0, true), (288.0, 1640.0, true)]
+        {
+            for count in 1..=5 {
+                let places = Places::new(width, height, full, 3, count, 0.0);
+                assert_eq!(places.extras.len(), count);
+                let others = places.buttons.iter().chain(&places.cells).chain([&places.cover]);
+                let all: Vec<_> = places.extras.iter().chain(others).collect();
+                for (i, a) in places.extras.iter().enumerate() {
+                    assert!(a.x >= 0.0 && a.y >= 0.0 && a.right() <= width && a.bottom() <= height);
+                    assert_eq!(places.hit(a.x + a.w / 2.0, a.y + a.h / 2.0), Hit::Extra(i));
+                    for b in &all[i + 1..] {
+                        let apart = 0.1 - a.right().min(b.right()) + a.x.max(b.x) > 0.0
+                            || 0.1 - a.bottom().min(b.bottom()) + a.y.max(b.y) > 0.0;
+                        assert!(apart, "{width}x{height} with {count}: button {i} covers something");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn only_changed_rows_are_sent() {
         let before = [0u8; 40];
         let mut now = before;
@@ -480,6 +551,14 @@ mod tests {
     #[ignore]
     fn pictures_to_look_at() {
         let (track, volumes) = (media::track().unwrap_or_default(), media::examples());
+        let extra = |kind, program: &str, muted| Extra { kind, program: program.into(), muted };
+        let extras = [
+            extra(Kind::DiscordMic, r"C:\Windows\explorer.exe", None),
+            extra(Kind::DiscordSound, r"C:\Windows\explorer.exe", None),
+            extra(Kind::SpeakMic, r"C:\Windows\System32\mspaint.exe", Some(true)),
+            extra(Kind::SpeakSound, r"C:\Windows\System32\mspaint.exe", Some(false)),
+            extra(Kind::Lock, "", None),
+        ];
         let mut painter = Painter::new().unwrap();
         for (name, width, height, all) in
             [("strip", 2360, 200, false), ("side", 288, 1640, false), ("pad", 2360, 1640, true), ("phone", 2556, 1178, true), ("upright", 1640, 2360, true)]
@@ -487,10 +566,10 @@ mod tests {
             let screen = Screen { id: String::new(), width, height, all, hide: false };
             let view = View { screen, scroll: 0.0, press: None, sent: vec![], touched: Instant::now(), shows: None };
             let started = Instant::now();
-            let picture = view.draw(&mut painter, &track, &volumes).unwrap();
+            let picture = view.draw(&mut painter, &track, &volumes, &extras).unwrap();
             println!("{name}: {:?}, again {:?}", started.elapsed(), {
                 let again = Instant::now();
-                view.draw(&mut painter, &track, &volumes).unwrap();
+                view.draw(&mut painter, &track, &volumes, &extras).unwrap();
                 again.elapsed()
             });
             std::fs::write(format!("{name}-{width}x{height}.rgba"), picture).unwrap();

@@ -88,7 +88,7 @@ fn endpoint() -> Result<IAudioEndpointVolume> {
     unsafe { crate::audio::enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None) }
 }
 
-fn program(pid: u32) -> Option<String> {
+pub fn program(pid: u32) -> Option<String> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let (mut path, mut size) = ([0u16; 1024], 1024);

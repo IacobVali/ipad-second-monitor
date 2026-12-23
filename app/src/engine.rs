@@ -216,10 +216,12 @@ impl Engine {
             .collect())
     }
 
-    /// What to type into Moonlight, one entry per network this PC is on.
+    /// What to type into Moonlight, one entry per network a device can be on.
     pub fn addresses(&self) -> Result<Vec<String>> {
         let list = &self.get("metadata")?["pc_addresses"];
-        Ok(list.as_array().into_iter().flatten().filter_map(|a| a.as_str().map(Into::into)).collect())
+        let inside = system::inside_addresses();
+        let reachable = |a: &&str| !inside.iter().any(|own| *own == *a || a.starts_with(&format!("{own}:")));
+        Ok(list.as_array().into_iter().flatten().filter_map(Value::as_str).filter(reachable).map(Into::into).collect())
     }
 
     pub fn pair(&self, request: &str, pin: &str, name: &str) -> Result<()> {
