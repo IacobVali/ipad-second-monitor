@@ -120,16 +120,30 @@ fn tokens(id: &str, secret: &str, request: &[(&str, &str)]) -> Result<(String, S
     let form = request.iter().copied().chain([("client_id", id), ("client_secret", secret)]);
     let answer: Value = install::agent(20)
         .post(TOKEN)
+        .config()
+        // The reason for a refusal is in the answer.
+        .http_status_as_error(false)
+        .build()
         .send_form(form)
         .and_then(|mut r| r.body_mut().read_json())
-        .map_err(|e| match e {
-            ureq::Error::StatusCode(400 | 401) => {
-                format!("Discord refused. Check the Client Secret, and that the redirect is exactly {REDIRECT}.")
-            }
-            e => format!("Discord's website: {e}"),
-        })?;
+        .map_err(|e| format!("Discord's website: {e}"))?;
+    if let Some(error) = answer["error"].as_str() {
+        return Err(refusal(error, answer["error_description"].as_str().unwrap_or_default(), secret.chars().count()));
+    }
     let text = |key: &str| answer[key].as_str().map(str::to_owned).ok_or("Discord gave no permission");
     Ok((text("access_token")?, text("refresh_token")?))
+}
+
+/// `length` is the secret's, which must never be shown itself.
+fn refusal(error: &str, about: &str, length: usize) -> String {
+    match error {
+        "invalid_client" if length != 32 => format!(
+            "Discord doesn't accept this Client Secret. It has {length} characters, but they usually have 32. \
+             Click Reset Secret on the OAuth2 page and copy the new one."
+        ),
+        "invalid_client" => "This Client Secret doesn't belong to this Client ID. Copy both from the same OAuth2 page.".into(),
+        _ => format!("Discord refused: {error}. {about} The redirect must be exactly {REDIRECT}, and saved."),
+    }
 }
 
 /// The connection every running Discord offers to programs on the same PC.
@@ -233,5 +247,7 @@ mod tests {
         assert_eq!(pipe.next().unwrap_err(), "Discord: Invalid Client ID");
         assert_eq!(read(&json!({"mute": true, "deaf": false})), Some([true, false]));
         assert_eq!(read(&json!({"input": {}})), None);
+        assert!(refusal("invalid_client", "", 16).contains("16 characters"));
+        assert!(refusal("invalid_grant", "Invalid \"code\"", 32).contains("invalid_grant. Invalid"));
     }
 }
