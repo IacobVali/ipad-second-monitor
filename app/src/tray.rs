@@ -46,6 +46,9 @@ fn worker() {
             }
             hotspot = false;
         }
+        if wanted {
+            hotspot::look();
+        }
         if let Ok(engine) = Engine::new() {
             if !configured {
                 engine::start();

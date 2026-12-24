@@ -1,7 +1,7 @@
 //! The controls' own pages: buttons that open something or press keys, as the user set them up.
-use crate::{cursor, system};
+use crate::{cursor, picture, switches::{self, Switch}, system};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, thread::sleep, time::Duration};
+use std::{collections::BTreeMap, sync::Mutex, thread::sleep, time::Duration};
 use windows::{
     Win32::{
         System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree},
@@ -27,6 +27,26 @@ pub const MOST: usize = 6;
 /// The largest grid, across and down.
 pub const LARGEST: [usize; 2] = [8, 6];
 pub const GRID: [usize; 2] = [4, 3];
+/// The most steps for one button.
+pub const STEPS: usize = 10;
+/// The longest wait, in seconds.
+pub const WAIT: u64 = 10;
+/// A button's colors; the first is the usual one.
+pub const COLORS: [(&str, u32); 8] = [
+    ("Gray", 0x3A4152), ("Red", 0xC43547), ("Orange", 0xE07A2F), ("Yellow", 0xF0C040),
+    ("Green", 0x2F9E62), ("Teal", 0x1F8F99), ("Purple", 0x7A54D6), ("Pink", 0xD85A9A),
+];
+/// Symbols that Windows 10 has too.
+pub const SYMBOLS: [(char, &str); 40] = [
+    ('\u{E80F}', "Home"), ('\u{E7BE}', "Study"), ('\u{E82D}', "Book"), ('\u{E8A5}', "Document"), ('\u{E8B7}', "Folder"),
+    ('\u{E787}', "Calendar"), ('\u{E8EF}', "Calculator"), ('\u{E943}', "Code"), ('\u{E756}', "Command line"), ('\u{E765}', "Keyboard"),
+    ('\u{E774}', "Globe"), ('\u{E715}', "Mail"), ('\u{E8BD}', "Message"), ('\u{E716}', "People"), ('\u{E717}', "Phone"),
+    ('\u{E720}', "Microphone"), ('\u{E7F6}', "Headphones"), ('\u{E767}', "Volume"), ('\u{E74F}', "Mute"), ('\u{E8D6}', "Music"),
+    ('\u{E768}', "Play"), ('\u{E769}', "Pause"), ('\u{E714}', "Video"), ('\u{E722}', "Camera"), ('\u{E7FC}', "Game"),
+    ('\u{E734}', "Star"), ('\u{E945}', "Lightning"), ('\u{EA80}', "Light bulb"), ('\u{E706}', "Sun"), ('\u{E708}', "Moon"),
+    ('\u{E790}', "Palette"), ('\u{E719}', "Shop"), ('\u{E721}', "Search"), ('\u{E74E}', "Save"), ('\u{E8C8}', "Copy"),
+    ('\u{E713}', "Settings"), ('\u{E72E}', "Lock"), ('\u{E7E8}', "Power"), ('\u{E701}', "Wi-Fi"), ('\u{E709}', "Airplane"),
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Does {
@@ -34,12 +54,50 @@ pub enum Does {
     Open(String),
     /// Such as "Ctrl+Shift+M".
     Keys(String),
+    /// Seconds, so that a program can open before the next step.
+    Wait(u64),
+    Switch(Switch),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Icon {
+    /// What fits its first step.
+    #[default]
+    Own,
+    Symbol(char),
+    /// A file that `picture` keeps.
+    Picture(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Button {
     pub name: String,
-    pub does: Does,
+    /// Done one after another.
+    pub steps: Vec<Does>,
+    pub icon: Icon,
+    /// One of `COLORS`.
+    pub color: usize,
+}
+
+impl Button {
+    pub fn new(name: &str, does: Does) -> Self {
+        Self { name: name.into(), steps: vec![does], ..Self::default() }
+    }
+
+    /// The step that tells what the button is about.
+    pub fn main(&self) -> Option<&Does> {
+        self.steps.iter().find(|s| !matches!(s, Does::Wait(_)))
+    }
+
+    /// The switch, if it is only that.
+    pub fn switch(&self) -> Option<Switch> {
+        if let [Does::Switch(switch)] = self.steps[..] { Some(switch) } else { None }
+    }
+
+    /// It can disconnect the device it is on, so it wants a second tap.
+    pub fn asks(&self) -> bool {
+        self.steps.iter().any(|s| matches!(s, Does::Switch(Switch::Hotspot | Switch::Place)))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -47,6 +105,8 @@ pub struct Page {
     pub name: String,
     /// How many buttons fit across and down a full screen.
     pub grid: [usize; 2],
+    /// It shows by itself while one of these is in front, named as `media::file` does.
+    pub programs: Vec<String>,
     pub buttons: Vec<Button>,
 }
 
@@ -74,14 +134,33 @@ impl Pages {
     pub fn parse(text: &str) -> Self {
         let all: Value = serde_json::from_str(text).unwrap_or_default();
         let word = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        let step = |s: &Value| {
+            if let Some(keys) = s["keys"].as_str() {
+                Some(Does::Keys(keys.into()))
+            } else if let Some(seconds) = s["wait"].as_u64() {
+                Some(Does::Wait(seconds.clamp(1, WAIT)))
+            } else if let Some(name) = s["switch"].as_str() {
+                switches::ALL.iter().find(|(_, saved, _)| *saved == name).map(|(switch, ..)| Does::Switch(*switch))
+            } else {
+                s["open"].as_str().map(|what| Does::Open(what.into()))
+            }
+        };
         let button = |b: &Value| Button {
             name: word(&b["name"]),
-            does: if b["keys"].is_string() { Does::Keys(word(&b["keys"])) } else { Does::Open(word(&b["open"])) },
+            // Version 0.3 had one step, in the button itself.
+            steps: b["steps"].as_array().map_or(std::slice::from_ref(b), |s| s).iter().filter_map(step).take(STEPS).collect(),
+            icon: match (b["symbol"].as_str().and_then(|s| s.chars().next()), b["picture"].as_str()) {
+                (Some(symbol), _) => Icon::Symbol(symbol),
+                (None, Some(name)) => Icon::Picture(name.into()),
+                _ => Icon::Own,
+            },
+            color: b["color"].as_u64().map_or(0, |c| c as usize).min(COLORS.len() - 1),
         };
         let side = |p: &Value, i: usize| p["grid"][i].as_u64().map_or(GRID[i], |n| (n as usize).clamp(1, LARGEST[i]));
         let page = |p: &Value| Page {
             name: word(&p["name"]),
             grid: [side(p, 0), side(p, 1)],
+            programs: p["programs"].as_array().into_iter().flatten().map(word).collect(),
             buttons: p["buttons"].as_array().into_iter().flatten().map(button).collect(),
         };
         let list = |l: &Value| l.as_array().into_iter().flatten().take(MOST).map(page).collect();
@@ -94,11 +173,22 @@ impl Pages {
     }
 
     fn text(&self) -> String {
-        let button = |b: &Button| match &b.does {
-            Does::Open(what) => json!({"name": b.name, "open": what}),
-            Does::Keys(keys) => json!({"name": b.name, "keys": keys}),
+        let step = |s: &Does| match s {
+            Does::Open(what) => json!({"open": what}),
+            Does::Keys(keys) => json!({"keys": keys}),
+            Does::Wait(seconds) => json!({"wait": seconds}),
+            Does::Switch(switch) => json!({"switch": switches::ALL.iter().find(|(s, ..)| s == switch).map(|(_, name, _)| name)}),
         };
-        let page = |p: &Page| json!({"name": p.name, "grid": p.grid, "buttons": p.buttons.iter().map(button).collect::<Vec<_>>()});
+        let button = |b: &Button| {
+            let mut all = json!({"name": b.name, "steps": b.steps.iter().map(step).collect::<Vec<_>>(), "color": b.color});
+            match &b.icon {
+                Icon::Own => {}
+                Icon::Symbol(symbol) => all["symbol"] = json!(symbol),
+                Icon::Picture(name) => all["picture"] = json!(name),
+            }
+            all
+        };
+        let page = |p: &Page| json!({"name": p.name, "grid": p.grid, "programs": p.programs, "buttons": p.buttons.iter().map(button).collect::<Vec<_>>()});
         let lists: BTreeMap<_, Vec<_>> = self.lists.iter().map(|(id, l)| (id, l.iter().map(page).collect())).collect();
         json!({"tabs": self.tabs, "swipe": self.swipe, "own": self.own, "lists": lists}).to_string()
     }
@@ -108,6 +198,27 @@ impl Pages {
         own.or(self.lists.get("")).map_or(&[], |l| l)
     }
 
+    /// Whether any page belongs to a program.
+    pub fn follow(&self) -> bool {
+        self.lists.values().flatten().any(|p| !p.programs.is_empty())
+    }
+
+    pub fn has(&self, program: &str) -> bool {
+        self.lists.values().flatten().any(|p| p.programs.iter().any(|name| name == program))
+    }
+
+    /// Deletes the pictures that no button has any more.
+    pub fn clean(&self) {
+        let used: Vec<_> = self.lists.values().flatten().flat_map(|p| &p.buttons).filter_map(|b| match &b.icon {
+            Icon::Picture(name) => Some(name.clone()),
+            _ => None,
+        }).collect();
+        // No pages at all may mean that Windows didn't give them.
+        if !self.lists.is_empty() {
+            picture::clean(&used);
+        }
+    }
+
     /// The pages to change; a device's own begin as a copy of everyone's.
     pub fn edit(&mut self, device: &str) -> &mut Vec<Page> {
         let now = self.of(device).to_vec();
@@ -115,12 +226,26 @@ impl Pages {
     }
 }
 
-/// Does what a button is for, without holding up the controls.
-pub fn press(button: &Button) {
-    let does = button.does.clone();
-    std::thread::spawn(move || match does {
-        Does::Open(what) => _ = open(&what),
-        Does::Keys(keys) => press_keys(&codes(&keys).unwrap_or_default()),
+/// Does what a button on a device is for, without holding up the controls. Again only once it is done.
+pub fn press(button: &Button, device: &str) {
+    static BUSY: Mutex<Vec<Vec<Does>>> = Mutex::new(vec![]);
+    let (steps, device) = (button.steps.clone(), device.to_owned());
+    let mut busy = BUSY.lock().unwrap();
+    if busy.contains(&steps) {
+        return;
+    }
+    busy.push(steps.clone());
+    std::thread::spawn(move || {
+        for step in &steps {
+            // One that fails doesn't stop the rest.
+            match step {
+                Does::Open(what) => _ = open(what),
+                Does::Keys(keys) => press_keys(&codes(keys).unwrap_or_default()),
+                Does::Wait(seconds) => sleep(Duration::from_secs(*seconds)),
+                Does::Switch(switch) => _ = switches::flip(*switch, &device),
+            }
+        }
+        BUSY.lock().unwrap().retain(|s| *s != steps);
     });
 }
 
@@ -211,7 +336,7 @@ pub fn apps() -> Result<Vec<Button>> {
                 Result::Ok(copy)
             };
             if let (Ok(name), Ok(id)) = (text(SIGDN_NORMALDISPLAY), text(SIGDN_PARENTRELATIVEPARSING)) {
-                all.push(Button { name, does: Does::Open(format!(r"shell:AppsFolder\{id}")) });
+                all.push(Button::new(&name, Does::Open(format!(r"shell:AppsFolder\{id}"))));
             }
         }
     }
@@ -222,17 +347,19 @@ pub fn apps() -> Result<Vec<Button>> {
 /// A few pages to draw in tests.
 #[cfg(test)]
 pub fn examples(tabs: bool) -> Pages {
-    let open = |name: &str, what: &str| Button { name: name.into(), does: Does::Open(what.into()) };
-    let keys = |name: &str, keys: &str| Button { name: name.into(), does: Does::Keys(keys.into()) };
+    let open = |name: &str, what: &str| Button::new(name, Does::Open(what.into()));
+    let keys = |name: &str, keys: &str| Button::new(name, Does::Keys(keys.into()));
+    let switch = |name: &str, switch| Button::new(name, Does::Switch(switch));
     let games = vec![
         open("Paint", r"C:\Windows\System32\mspaint.exe"),
         open("Files", r"C:\Windows\explorer.exe"),
-        open("A website", "https://example.com"),
-        keys("Copy", "Ctrl+C"),
+        Button { color: 4, ..open("A website", "https://example.com") },
+        Button { icon: Icon::Symbol('\u{E8C8}'), color: 3, ..keys("Copy", "Ctrl+C") },
         keys("A longer name than fits", "Ctrl+Shift+M"),
     ];
-    let many = (0..40).map(|i| keys(&format!("Key {i}"), "F13")).collect();
-    let page = |name: &str, grid, buttons| Page { name: name.into(), grid, buttons };
+    let mut many = vec![switch("Sound here", Switch::Sound), switch("Away", Switch::Place), switch("Hotspot", Switch::Hotspot)];
+    many.extend((3..40).map(|i| Button { color: i % 8, ..keys(&format!("Key {i}"), "F13") }));
+    let page = |name: &str, grid, buttons| Page { name: name.into(), grid, buttons, programs: vec![] };
     Pages {
         tabs,
         swipe: true,
@@ -247,10 +374,21 @@ mod tests {
 
     #[test]
     fn pages_come_back_as_saved() {
-        let pages = examples(false);
+        let mut pages = examples(false);
+        let page = &mut pages.edit("")[0];
+        page.programs = vec!["game.exe".into()];
+        page.buttons[0].steps.extend([Does::Wait(2), Does::Keys("Ctrl+M".into()), Does::Switch(Switch::Sound)]);
+        page.buttons[0].icon = Icon::Picture("a.png".into());
         assert_eq!(Pages::parse(&pages.text()), pages);
         let new = Pages::parse("");
         assert!(new.tabs && new.swipe && !new.own && new.of("any").is_empty());
+        // What 0.3.0 saved.
+        let old = Pages::parse(r#"{"lists": {"": [{"name": "a", "grid": [2, 2], "buttons": [
+            {"name": "Copy", "keys": "Ctrl+C"}, {"name": "Site", "open": "https://example.com"}]}]}}"#);
+        assert_eq!(old.of("")[0].buttons, [
+            Button::new("Copy", Does::Keys("Ctrl+C".into())),
+            Button::new("Site", Does::Open("https://example.com".into())),
+        ]);
         // Pages from before the grid, and sizes that make no sense.
         let old = Pages::parse(r#"{"lists": {"": [{"name": "a"}, {"name": "b", "grid": [0, 99]}]}}"#);
         assert_eq!((old.of("")[0].grid, old.of("")[1].grid), (GRID, [1, 6]));
@@ -277,6 +415,15 @@ mod tests {
         assert_eq!(codes("Ctrl+Shift+M"), Some(vec![0x11, 0x10, 0x4D]));
         assert_eq!(codes("F24"), Some(vec![0x87]));
         assert_eq!(codes("Ctrl+Nothing"), None);
+    }
+
+    #[test]
+    fn only_what_can_disconnect_a_device_asks_first() {
+        let button = |steps: &[Does]| Button { steps: steps.into(), ..Default::default() };
+        let hotspot = Does::Switch(Switch::Hotspot);
+        assert!(button(&[Does::Wait(1), hotspot.clone()]).asks() && button(&[hotspot.clone()]).switch().is_some());
+        assert!(!button(&[Does::Switch(Switch::Sound)]).asks() && button(&[hotspot, Does::Wait(1)]).switch().is_none());
+        assert!(button(&[Does::Wait(1)]).main().is_none());
     }
 
     #[test]

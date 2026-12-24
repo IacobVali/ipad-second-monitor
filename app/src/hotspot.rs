@@ -12,10 +12,20 @@ use windows::{
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 static KEPT_AWAKE: AtomicBool = AtomicBool::new(false);
+static SHARED: AtomicBool = AtomicBool::new(false);
 
 fn manager() -> Result<Manager> {
     // Windows shares a connection, so there is no hotspot without one.
     Manager::CreateFromConnectionProfile(&NetworkInformation::GetInternetConnectionProfile()?)
+}
+
+/// Whether it was on when [`look`] last asked Windows.
+pub fn shared() -> bool {
+    SHARED.load(Relaxed)
+}
+
+pub fn look() {
+    SHARED.store(is_on().unwrap_or(false), Relaxed);
 }
 
 pub fn is_on() -> Result<bool> {

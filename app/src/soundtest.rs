@@ -1,13 +1,14 @@
 //! The sound test: a melody and a busy picture on the device, at ever lower bitrates.
 use std::{
-    sync::{OnceLock, atomic::{AtomicBool, Ordering::Relaxed}},
+    sync::{Mutex, OnceLock, atomic::{AtomicBool, Ordering::Relaxed}},
     time::Duration,
 };
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM, RECT},
+        Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT},
         Graphics::Gdi::*,
         Media::Audio::{PlaySoundW, SND_ASYNC, SND_LOOP, SND_MEMORY},
+        System::Threading::{CreateEventW, OpenEventW, SYNCHRONIZATION_SYNCHRONIZE},
         UI::WindowsAndMessaging::*,
     },
     core::{BOOL, PCWSTR, w},
@@ -54,11 +55,24 @@ fn melody() -> &'static [u8] {
 }
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
+/// Tells the part near the clock about the test; Windows takes it away with this process.
+static SIGN: Mutex<Option<usize>> = Mutex::new(None);
+const NAME: PCWSTR = w!("Local\\SecondScreenSoundTest");
+
+/// Whether a test is running, also in the other process.
+pub fn busy() -> bool {
+    let sign = unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, NAME) };
+    sign.map(|sign| unsafe { CloseHandle(sign) }).is_ok()
+}
 
 /// Plays on the default speaker, so only after the sound went to the device.
 pub fn start(screen: (u32, u32)) {
     unsafe {
         let _ = PlaySoundW(PCWSTR(melody().as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_LOOP);
+    }
+    let mut sign = SIGN.lock().unwrap();
+    if sign.is_none() {
+        *sign = unsafe { CreateEventW(None, true, false, NAME) }.ok().map(|sign| sign.0 as usize);
     }
     if !RUNNING.swap(true, Relaxed) {
         std::thread::spawn(move || picture(screen));
@@ -67,6 +81,9 @@ pub fn start(screen: (u32, u32)) {
 
 pub fn stop() {
     RUNNING.store(false, Relaxed);
+    if let Some(sign) = SIGN.lock().unwrap().take() {
+        let _ = unsafe { CloseHandle(HANDLE(sign as *mut _)) };
+    }
     unsafe {
         let _ = PlaySoundW(None, None, Default::default());
     }

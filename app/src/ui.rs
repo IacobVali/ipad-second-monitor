@@ -60,8 +60,8 @@ struct State {
     /// Mbps going to each device now.
     rates: HashMap<String, f64>,
     hotspot: bool,
-    /// Home or Away.
-    place: usize,
+    /// Home or Away, where the sound plays and the hotspot's switch, as saved now.
+    saved: (usize, String, String),
     /// The programs with a slider now.
     programs: Vec<String>,
     update: Option<Update>,
@@ -134,7 +134,7 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
         let refresh = (|| -> Result<()> {
             let engine = Engine::new()?;
             // Before the devices: a new place is saved after what it changes.
-            let place = place::now();
+            let saved = (place::now(), system::setting("sound"), system::setting("hotspot"));
             let (devices, requests) = (engine.devices()?, engine.requests()?);
             // Addresses change when a hotspot or another Wi-Fi comes up.
             let addresses = engine.addresses()?;
@@ -146,7 +146,7 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
                     s.rates.insert(d.id.clone(), mbit / now.duration_since(at).as_secs_f64().max(0.1));
                 }
             }
-            (s.hotspot, s.place) = (hotspot, place);
+            (s.hotspot, s.saved) = (hotspot, saved);
             (s.devices, s.requests, s.addresses) = (devices, requests, addresses);
             Ok(())
         })();
@@ -223,8 +223,8 @@ struct App {
     /// The Client ID and Secret being typed.
     discord: (String, String),
     want_hotspot: bool,
-    /// The place all of this belongs to.
-    place: usize,
+    /// The saved settings this window last took over.
+    seen: (usize, String, String),
     editor: Editor,
     /// The programs without a slider.
     hidden: Vec<String>,
@@ -488,7 +488,10 @@ impl App {
             let back = ui.button(look::BACK).on_hover_text("Back");
             back.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, "Back"));
             if back.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                self.page = Page::Main;
+                // From one button back to its page.
+                if self.page != Page::Pages || !self.editor.close() {
+                    self.page = Page::Main;
+                }
             }
             look::title(ui, title);
         });
@@ -664,7 +667,7 @@ impl App {
                     button.clicked()
                 })
             };
-            if line(ui, "Pages", "Your own buttons for apps, shortcuts and websites.") {
+            if line(ui, "Pages", "Your own buttons for apps, shortcuts, websites and more.") {
                 (self.editor, self.page) = (Editor::new(), Page::Pages);
             }
             if line(ui, "Volume sliders", "Choose which programs have one.") {
@@ -760,7 +763,7 @@ impl App {
             ui.spacing_mut().item_spacing.y = 14.0;
             // A sound test has the sound for a moment, which must not be remembered.
             let free = s.running && self.test.is_none();
-            let place = ui.add_enabled_ui(free, |ui| look::choices(ui, &place::NAMES.map(String::from), 2, Some(self.place)));
+            let place = ui.add_enabled_ui(free, |ui| look::choices(ui, &place::NAMES.map(String::from), 2, Some(self.seen.0)));
             if let Some(to) = place.inner {
                 self.send(Action::Place(to));
             }
@@ -803,11 +806,14 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let s = self.state.lock().unwrap().clone();
-        if s.running && s.place != self.place {
-            // Changed here or from the icon near the clock.
-            (self.place, self.sound) = (s.place, system::setting("sound"));
+        if s.running && s.saved != self.seen {
+            // Changed here, on a device or from the icon near the clock. What was read may be old already.
+            if s.saved.0 != self.seen.0 {
+                self.strips.clear();
+            }
+            self.seen = s.saved.clone();
+            self.sound = system::setting("sound");
             self.want_hotspot = system::setting("hotspot") == "on";
-            self.strips.clear();
         }
         let margin = egui::Margin { left: 20, right: 6, top: 16, bottom: 0 };
         let frame = egui::Frame::central_panel(ui.style()).inner_margin(margin);
@@ -817,7 +823,7 @@ impl eframe::App for App {
                 Page::Add => "add",
                 Page::Device(id) => id,
                 Page::Discord => "discord",
-                Page::Pages => "pages",
+                Page::Pages => self.editor.title(),
                 Page::Sliders => "sliders",
             }).show(ui, |ui| {
                 // Beside the scroll bar, and not wider than reads well.
@@ -845,7 +851,7 @@ impl eframe::App for App {
                         (Page::Discord, _) => self.set_up_discord(ui, &s),
                         (Page::Sliders, _) => self.sliders(ui, &s),
                         (Page::Pages, _) => {
-                            self.back(ui, "Pages");
+                            self.back(ui, self.editor.title());
                             self.editor.ui(ui, &s.devices);
                         }
                         (_, Some(d)) => self.device(ui, &s, d),
@@ -916,7 +922,7 @@ pub fn run() {
             discord: Default::default(),
             keep_focus: !system::setting("keep-taps-focus").is_empty(),
             want_hotspot: system::setting("hotspot") == "on",
-            place: place::now(),
+            seen: (place::now(), system::setting("sound"), system::setting("hotspot")),
             editor: Editor::new(),
             hidden: system::setting(media::HIDDEN).split('|').filter(|h| !h.is_empty()).map(Into::into).collect(),
             store: 0,

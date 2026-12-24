@@ -3,7 +3,7 @@ use crate::media::{self, Button, Track};
 use std::collections::HashMap;
 use windows::{
     Win32::{
-        Foundation::SIZE,
+        Foundation::{GENERIC_READ, SIZE},
         Graphics::{
             Gdi::DeleteObject,
             Direct2D::{Common::*, *},
@@ -46,7 +46,7 @@ impl Rect {
     }
 }
 
-const fn color(rgb: u32) -> D2D1_COLOR_F {
+pub const fn color(rgb: u32) -> D2D1_COLOR_F {
     D2D1_COLOR_F {
         r: ((rgb >> 16) & 255) as f32 / 255.0,
         g: ((rgb >> 8) & 255) as f32 / 255.0,
@@ -282,9 +282,22 @@ impl Painter {
 
     /// The icon of anything Windows can open: an app of any kind, a file or a folder. False without one.
     pub fn picture_of(&mut self, what: &str, rect: Rect) -> Result<bool> {
+        self.kept(what, rect, Self::read_picture_of)
+    }
+
+    /// A picture file. False when it is gone.
+    pub fn picture_file(&mut self, path: &str, rect: Rect) -> Result<bool> {
+        self.kept(path, rect, |p, path, side| unsafe {
+            let path = HSTRING::from(path);
+            let file = p.wic.CreateDecoderFromFilename(PCWSTR(path.as_ptr()), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
+            p.fit(&file.GetFrame(0)?.cast()?, side)
+        })
+    }
+
+    fn kept(&mut self, what: &str, rect: Rect, read: fn(&Self, &str, f32) -> Result<IWICBitmapSource>) -> Result<bool> {
         let key = format!("{what}\n{}", rect.w);
         if !self.icons.contains_key(&key) {
-            let icon = self.read_picture_of(what, rect.w).ok().map(|icon| (icon.clone(), icon));
+            let icon = read(self, what, rect.w).ok().map(|icon| (icon.clone(), icon));
             self.icons.insert(key.clone(), icon);
         }
         match self.icons.get(&key) {

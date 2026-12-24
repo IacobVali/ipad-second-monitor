@@ -1,5 +1,5 @@
 //! Home and Away: each remembers the hotspot, where the sound plays and how the controls look.
-use crate::{engine::{Device, EDGES, Engine, Result, Strip}, system};
+use crate::{engine::{Device, EDGES, Engine, Result, Strip}, soundtest, system};
 use serde_json::{Value, json};
 
 pub const NAMES: [&str; 2] = ["Home", "Away"];
@@ -31,6 +31,10 @@ pub fn go(to: usize) -> Result<()> {
     let from = now();
     if to == from {
         return Ok(());
+    }
+    // The test has the sound for a moment, which must not be remembered.
+    if soundtest::busy() {
+        return Err("A sound test is running".into());
     }
     let engine = Engine::new()?;
     let devices = engine.devices()?;

@@ -4,11 +4,15 @@ use crate::{
     engine::{Engine, Screen, Tap},
     extras::{Extra, Extras, Kind},
     media::{self, Button, PC, Track, Volume, percent},
-    pages::{self, Does, Pages},
-    paint::{BACK, BLUE, DIM, GREY, Painter, Rect, WHITE},
+    front,
+    pages::{self, Button as Own, COLORS, Does, Icon, Page, Pages},
+    paint::{self, BACK, BLUE, DIM, GREY, Painter, Rect, WHITE},
+    picture,
+    switches::{Now, Switch},
     system,
 };
 use std::{collections::HashMap, time::{Duration, Instant}};
+use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 
 /// A finger this many pixels away from where it landed is swiping.
 const SWIPE: i32 = 14;
@@ -16,6 +20,9 @@ const SWIPE: i32 = 14;
 const TURN: i32 = 70;
 /// An auto-hidden strip leaves by itself after this long.
 const AWAY: Duration = Duration::from_secs(5);
+/// How long a button waits for its second tap, or tells why it does nothing.
+const SAYS: Duration = Duration::from_secs(3);
+const AGAIN: &str = "Tap again";
 /// Dragging redraws at most this often.
 const FRAME: Duration = Duration::from_millis(50);
 
@@ -263,6 +270,11 @@ struct View {
     screen: Screen,
     /// The music is 0, then the user's own.
     page: usize,
+    /// The program in front that this view last turned to, and the page from before.
+    followed: String,
+    back: Option<usize>,
+    /// What a button says instead of its name: its page, its place, and since when.
+    says: Option<(usize, usize, &'static str, Instant)>,
     scroll: f32,
     press: Option<(Press, i32, i32)>,
     /// The last picture sent; empty while the strip is away.
@@ -272,7 +284,7 @@ struct View {
     shows: Option<Shows>,
 }
 
-type Shows = (Track, Vec<Volume>, Vec<Extra>, Pages, usize, Option<usize>, f32);
+type Shows = (Track, Vec<Volume>, Vec<Extra>, Pages, Now, (usize, Option<usize>, Option<(usize, &'static str)>, f32));
 
 #[derive(Default)]
 pub struct Strips {
@@ -281,6 +293,10 @@ pub struct Strips {
     volumes: Vec<Volume>,
     extras: Extras,
     pages: Option<Pages>,
+    now: Now,
+    /// The program in front, and the one seen last: leaving counts when it is seen twice.
+    front: String,
+    seen: String,
     read: Option<Instant>,
     painter: Option<Painter>,
 }
@@ -303,15 +319,7 @@ impl Strips {
             return Ok(());
         }
         for screen in screens {
-            let view = self.views.entry(screen.id.clone()).or_insert_with(|| View {
-                screen: screen.clone(),
-                page: 0,
-                scroll: 0.0,
-                press: None,
-                sent: vec![],
-                touched: Instant::now(),
-                shows: None,
-            });
+            let view = self.views.entry(screen.id.clone()).or_insert_with(|| View::new(screen.clone()));
             view.screen = screen;
         }
         if self.read.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
@@ -335,16 +343,16 @@ impl Strips {
                 continue;
             }
             let pages = self.pages.get_or_insert_with(Pages::read);
-            view.page = view.page.min(pages.of(&view.screen.id).len());
+            view.follow(pages.of(&view.screen.id), &self.front);
             let shows = (
-                self.track.clone(), self.volumes.clone(), self.extras.shown.clone(),
-                pages.clone(), view.page, view.pressed(), view.scroll,
+                self.track.clone(), self.volumes.clone(), self.extras.shown.clone(), pages.clone(), self.now.clone(),
+                (view.page, view.pressed(), view.saying(), view.scroll),
             );
             if view.shows.as_ref() == Some(&shows) && !view.sent.is_empty() {
                 continue;
             }
             let started = Instant::now();
-            let picture = view.draw(painter, &self.track, &self.volumes, &self.extras.shown, pages).map_err(|e| e.message())?;
+            let picture = view.draw(painter, &self.track, &self.volumes, &self.extras.shown, pages, &self.now).map_err(|e| e.message())?;
             // A failed send is drawn again in full.
             let before = std::mem::take(&mut view.sent);
             if let Some((first, rows)) = changed(&before, &picture, view.screen.width as usize * 4) {
@@ -365,7 +373,17 @@ impl Strips {
             let hidden = |key: &str| hidden.split('|').any(|name| name == media::file(key));
             self.volumes = volumes.into_iter().filter(|v| v.key == PC || !hidden(&v.key)).collect();
         }
-        self.pages = Some(Pages::read());
+        let pages = Pages::read();
+        if pages.follow() {
+            let now = front::now();
+            // Switching windows brings Windows' own to the front for a moment.
+            if now == self.seen || pages.has(&now) {
+                self.front = now.clone();
+            }
+            self.seen = now;
+        }
+        self.now = Now::read();
+        self.pages = Some(pages);
         self.extras.look();
         self.read = Some(Instant::now());
     }
@@ -400,7 +418,7 @@ impl Strips {
             "down" => {
                 let press = match places.hit(x, y) {
                     Hit::Tab(i) => {
-                        (view.page, view.scroll) = (i, 0.0);
+                        view.turn(i);
                         return;
                     }
                     Hit::Tile(i) => Press::Tile(i),
@@ -458,7 +476,16 @@ impl Strips {
                 Some((Press::Tile(i), ..)) => {
                     let page = view.page.checked_sub(1).and_then(|p| own.get(p));
                     if let Some(button) = page.and_then(|p| p.buttons.get(i)) {
-                        pages::press(button);
+                        let blocked = button.switch().and_then(|s| self.now.of(s, &tap.id, !view.screen.all).1);
+                        let again = view.saying() == Some((i, AGAIN));
+                        view.says = None;
+                        if button.switch() == Some(Switch::Sound) && let Some(why) = blocked {
+                            view.says = Some((view.page, i, why, Instant::now()));
+                        } else if button.asks() && !again {
+                            view.says = Some((view.page, i, AGAIN, Instant::now()));
+                        } else {
+                            pages::press(button, &tap.id);
+                        }
                     }
                 }
                 // Past the end of what scrolls comes the next page.
@@ -474,7 +501,7 @@ impl Strips {
                         view.page
                     };
                     if page != view.page {
-                        (view.page, view.scroll) = (page, 0.0);
+                        view.turn(page);
                     }
                 }
                 _ => {}
@@ -486,6 +513,43 @@ impl Strips {
 }
 
 impl View {
+    fn new(screen: Screen) -> Self {
+        Self {
+            screen, page: 0, followed: String::new(), back: None, says: None, scroll: 0.0, press: None, sent: vec![],
+            touched: Instant::now(), shows: None,
+        }
+    }
+
+    /// The user goes to another page, and stays there.
+    fn turn(&mut self, page: usize) {
+        (self.page, self.scroll, self.back) = (page, 0.0, None);
+    }
+
+    /// Shows the page that belongs to the program in front, and afterwards the one from before.
+    fn follow(&mut self, own: &[Page], front: &str) {
+        self.page = self.page.min(own.len());
+        // Not under a finger.
+        if self.press.is_some() || self.followed == front {
+            return;
+        }
+        self.followed = front.into();
+        let before = self.page;
+        if let Some(i) = own.iter().position(|p| p.programs.iter().any(|name| name == front)) {
+            self.back.get_or_insert(before);
+            self.page = i + 1;
+        } else if let Some(back) = self.back.take() {
+            self.page = back.min(own.len());
+        }
+        if self.page != before {
+            self.scroll = 0.0;
+        }
+    }
+
+    /// What one button on this page says now instead of its name.
+    fn saying(&self) -> Option<(usize, &'static str)> {
+        self.says.filter(|(page, .., since)| *page == self.page && since.elapsed() < SAYS).map(|(_, i, text, _)| (i, text))
+    }
+
     fn places(&self, volumes: usize, extras: usize, pages: &Pages) -> Places {
         let (width, height) = (self.screen.width as f32, self.screen.height as f32);
         let full = self.screen.all || height > width;
@@ -520,7 +584,7 @@ impl View {
     }
 
     fn draw(
-        &self, p: &mut Painter, track: &Track, volumes: &[Volume], extras: &[Extra], pages: &Pages,
+        &self, p: &mut Painter, track: &Track, volumes: &[Volume], extras: &[Extra], pages: &Pages, now: &Now,
     ) -> windows::core::Result<Vec<u8>> {
         let places = self.places(volumes.len(), extras.len(), pages);
         let own = pages.of(&self.screen.id);
@@ -540,7 +604,7 @@ impl View {
             p.text(name, words, inside.h * 0.36, if on { BACK } else { WHITE }, true)?;
         }
         if let Some(page) = self.page.checked_sub(1).and_then(|i| own.get(i)) {
-            self.draw_page(p, page, &places)?;
+            self.draw_page(p, page, &places, now)?;
             self.draw_more(p, &places)?;
             return p.finish();
         }
@@ -616,7 +680,7 @@ impl View {
         p.finish()
     }
 
-    fn draw_page(&self, p: &mut Painter, page: &pages::Page, places: &Places) -> windows::core::Result<()> {
+    fn draw_page(&self, p: &mut Painter, page: &Page, places: &Places, now: &Now) -> windows::core::Result<()> {
         if page.buttons.is_empty() {
             let (w, h) = (self.screen.width as f32, self.screen.height as f32);
             let size = (h * 0.2).min(w * 0.04).max(18.0);
@@ -632,25 +696,55 @@ impl View {
             };
             let inside = part(0.04, 0.04, 0.92, 0.92);
             let Some(button) = button else {
-                p.fill(inside, tile.h * 0.12, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: 0.3, ..DIM })?;
+                p.fill(inside, tile.h * 0.12, D2D1_COLOR_F { a: 0.3, ..DIM })?;
                 continue;
             };
-            p.fill(inside, tile.h * 0.12, if self.pressed() == Some(i) { BLUE } else { DIM })?;
+            let (on, blocked) = button.switch().map_or((false, None), |s| now.of(s, &self.screen.id, !self.screen.all));
+            let (_, rgb) = COLORS[button.color];
+            let fill = if on || (button.color == 0 && self.pressed() == Some(i)) { BLUE } else { paint::color(rgb) };
+            p.fill(inside, tile.h * 0.12, fill)?;
+            if button.color != 0 && self.pressed() == Some(i) {
+                p.fill(inside, tile.h * 0.12, D2D1_COLOR_F { a: 0.3, ..WHITE })?;
+            }
+            // Light on the dark colors: gray, red and purple.
+            let ink = if !on && matches!(button.color, 0 | 1 | 6) { WHITE } else { BACK };
             let side = tile.h * 0.44;
             let icon = Rect::new(tile.x + (tile.w - side) / 2.0, tile.y + tile.h * 0.15, side, side);
-            match &button.does {
-                Does::Keys(_) => p.symbol("\u{E765}", icon, WHITE)?,
-                Does::Open(what) if what.contains("://") => p.symbol("\u{E774}", icon, WHITE)?,
-                Does::Open(what) => {
-                    if !p.picture_of(what, icon)? {
-                        p.symbol("\u{E8A7}", icon, WHITE)?;
-                    }
-                }
-            }
-            p.text(&button.name, part(0.09, 0.66, 0.82, 0.24), tile.h * 0.135, WHITE, true)?;
+            Self::draw_icon(p, button, icon, if blocked.is_some() { D2D1_COLOR_F { a: 0.5, ..ink } } else { ink })?;
+            let name = match self.saying() {
+                Some((at, text)) if at == i => text,
+                // On its way, such as a hotspot that Windows hasn't started.
+                _ if on => blocked.unwrap_or(&button.name),
+                _ => &button.name,
+            };
+            p.text(name, part(0.09, 0.66, 0.82, 0.24), tile.h * 0.135, ink, true)?;
         }
         p.unclip();
         Ok(())
+    }
+
+    fn draw_icon(p: &mut Painter, button: &Own, at: Rect, ink: D2D1_COLOR_F) -> windows::core::Result<()> {
+        let symbol = match (&button.icon, button.main()) {
+            (Icon::Symbol(symbol), _) => *symbol,
+            (Icon::Picture(name), _) => {
+                if p.picture_file(&picture::path(name), at)? {
+                    return Ok(());
+                }
+                '\u{E722}'
+            }
+            (Icon::Own, Some(Does::Open(what))) if what.contains("://") => '\u{E774}',
+            (Icon::Own, Some(Does::Open(what))) => {
+                if p.picture_of(what, at)? {
+                    return Ok(());
+                }
+                '\u{E8A7}'
+            }
+            (Icon::Own, Some(Does::Switch(Switch::Sound))) => '\u{E767}',
+            (Icon::Own, Some(Does::Switch(Switch::Place))) => '\u{E709}',
+            (Icon::Own, Some(Does::Switch(Switch::Hotspot))) => '\u{E701}',
+            (Icon::Own, _) => '\u{E765}',
+        };
+        p.symbol(&symbol.to_string(), at, ink)
     }
 
     /// Marks where there is more to swipe to.
@@ -711,7 +805,7 @@ mod tests {
     fn an_icon_mutes_on_a_tap_and_its_slider_brings_the_sound_back() {
         let mut strips = Strips { volumes: media::examples(), ..Default::default() };
         let screen = Screen { id: "s".into(), width: 2360, height: 200, all: false, hide: false };
-        let view = View { screen, page: 0, scroll: 0.0, press: None, sent: vec![0], touched: Instant::now(), shows: None };
+        let view = View { sent: vec![0], ..View::new(screen) };
         let none = Pages::parse("");
         let places = view.places(strips.volumes.len(), 0, &none);
         strips.pages = Some(none);
@@ -764,7 +858,7 @@ mod tests {
             for tabs in [true, false] {
                 let mut strips = Strips { volumes: media::examples(), pages: Some(pages::examples(tabs)), ..Default::default() };
                 let screen = Screen { id: "s".into(), width, height, all, hide: false };
-                let view = View { screen, page: 0, scroll: 0.0, press: None, sent: vec![0], touched: Instant::now(), shows: None };
+                let view = View { sent: vec![0], ..View::new(screen) };
                 strips.views.insert("s".into(), view);
                 let places = |strips: &Strips| {
                     strips.views["s"].places(strips.volumes.len(), 0, strips.pages.as_ref().unwrap())
@@ -805,6 +899,55 @@ mod tests {
                 assert_eq!(swipe(&mut strips, 100.0), 0);
             }
         }
+    }
+
+    #[test]
+    fn a_page_follows_its_program() {
+        let mut pages = pages::examples(true);
+        pages.edit("")[0].programs = vec!["game.exe".into()];
+        pages.edit("")[1].programs = vec!["notes.exe".into()];
+        let own = pages.of("");
+        let mut view = View::new(Screen { id: "s".into(), width: 800, height: 600, all: true, hide: false });
+        let go = |view: &mut View, front: &str| {
+            view.follow(own, front);
+            view.page
+        };
+        // There and back, also through another one.
+        assert_eq!([go(&mut view, "game.exe"), go(&mut view, "notes.exe"), go(&mut view, "other.exe")], [1, 2, 0]);
+        // The user's own choice stays, until the next program with a page.
+        go(&mut view, "game.exe");
+        view.turn(2);
+        assert_eq!([go(&mut view, "game.exe"), go(&mut view, "other.exe"), go(&mut view, "game.exe")], [2, 2, 1]);
+        assert_eq!(go(&mut view, "other.exe"), 2);
+        // Not under a finger.
+        view.press = Some((Press::Tile(0), 0, 0));
+        assert_eq!(go(&mut view, "game.exe"), 2);
+        view.press = None;
+        assert_eq!(go(&mut view, "game.exe"), 1);
+    }
+
+    #[test]
+    fn a_risky_button_wants_a_second_tap() {
+        let mut pages = pages::examples(true);
+        // Only the asking is tested: the waits are over before anything is switched.
+        let hotspot = pages.edit("")[1].buttons[2].clone();
+        let sound = pages.edit("")[1].buttons[0].clone();
+        pages.edit("")[1].buttons = vec![hotspot, sound];
+        let mut strips = Strips { pages: Some(pages), ..Default::default() };
+        let screen = Screen { id: "s".into(), width: 2360, height: 1640, all: true, hide: false };
+        strips.views.insert("s".into(), View { sent: vec![0], page: 2, ..View::new(screen) });
+        let mut tap = |i: usize| {
+            let r = strips.views["s"].places(0, 0, strips.pages.as_ref().unwrap()).tiles[i];
+            for kind in ["down", "up"] {
+                let (x, y) = ((r.x + r.w / 2.0) as i32, (r.y + r.h / 2.0) as i32);
+                strips.tap(&Tap { id: "s".into(), kind: kind.into(), finger: 1, x, y });
+            }
+            strips.views["s"].saying()
+        };
+        assert_eq!(tap(0), Some((0, AGAIN)));
+        // Another button takes the question back.
+        assert_eq!(tap(1), Some((1, "No display")));
+        assert_eq!(tap(0), Some((0, AGAIN)));
     }
 
     #[test]
@@ -855,12 +998,13 @@ mod tests {
             let screen = Screen { id: String::new(), width, height, all, hide: false };
             for (page, tabs) in [(0, true), (1, true), (2, false)] {
                 let (screen, pages) = (screen.clone(), pages::examples(tabs));
-                let view = View { screen, page, scroll: 0.0, press: None, sent: vec![], touched: Instant::now(), shows: None };
+                let now = Now { sound: screen.id.clone(), away: true, hotspot: (true, false) };
+                let view = View { page, ..View::new(screen) };
                 let started = Instant::now();
-                let picture = view.draw(&mut painter, &track, &volumes, &extras, &pages).unwrap();
+                let picture = view.draw(&mut painter, &track, &volumes, &extras, &pages, &now).unwrap();
                 println!("{name} {page}: {:?}, again {:?}", started.elapsed(), {
                     let again = Instant::now();
-                    view.draw(&mut painter, &track, &volumes, &extras, &pages).unwrap();
+                    view.draw(&mut painter, &track, &volumes, &extras, &pages, &now).unwrap();
                     again.elapsed()
                 });
                 std::fs::write(format!("{name}{page}-{width}x{height}.rgba"), picture).unwrap();

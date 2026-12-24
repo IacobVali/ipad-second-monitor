@@ -14,6 +14,7 @@ pub const COPY: &str = "\u{E8C8}";
 pub const POWER: &str = "\u{E7E8}";
 pub const DELETE: &str = "\u{E74D}";
 pub const UP: &str = "\u{E70E}";
+pub const EDIT: &str = "\u{E70F}";
 
 pub struct Palette {
     back: Color32,
@@ -145,6 +146,21 @@ pub fn code(ui: &mut Ui, rows: &[u64], about: &str) {
             ui.painter().rect_filled(egui::Rect::from_min_size(at, Vec2::splat(DOT)), 0.0, Color32::BLACK);
         }
     }
+}
+
+/// One of many small choices: a color, or a symbol. True when clicked.
+pub fn pick(ui: &mut Ui, color: Option<u32>, symbol: &str, on: bool, name: &str) -> bool {
+    let p = palette(ui);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::RadioButton, ui.is_enabled(), on, name));
+    let fill = color.map_or(if response.hovered() { p.hover } else { p.button }, rgb);
+    ui.painter().rect_filled(rect, 8.0, fill);
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, symbol, FontId::proportional(17.0), p.text);
+    if on {
+        ui.painter().rect_stroke(rect.expand(1.0), 9.0, Stroke::new(2.0, p.accent), StrokeKind::Outside);
+    }
+    focus(ui, &response, rect.expand(2.0), 11.0);
+    response.on_hover_text(name).clicked()
 }
 
 pub fn title(ui: &mut Ui, text: &str) {
