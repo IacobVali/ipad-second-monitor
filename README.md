@@ -9,13 +9,15 @@ sound on the device you pick. Free and open source.
   their own or beside the monitor. Tap a slider's icon to mute it.
 - **Your own pages of buttons**, like a stream deck: open apps, websites and files, or press shortcuts on the PC. One button
   can do several things in order, with your own icon and color, and a page can show by itself with a program.
-- **Voice chat buttons, if you want them.** Mute and deafen for Discord and TeamSpeak 3 while they're open, and a button that
-  locks the PC. All are off until you turn them on in the app.
+- **Timers** that count down on their button and ring where the PC's sound plays.
+- **Mute buttons, if you want them.** The microphone for every program at once, and mute and deafen for Discord and TeamSpeak 3
+  while they're open. Another one locks the PC. All are off until you turn them on in the app.
 - **Taps don't steal your mouse.** A tap on the tablet works like a finger on a touchscreen: the pointer stays where it is, and
   the window you were using comes back. Only title bars and menus of older programs, and programs running as
   administrator, still borrow the mouse for a moment. A switch per device turns taps off.
 - **Laptop hotspot** from the app, for places where the Wi-Fi blocks devices from each other.
 - **Home and Away.** Each remembers the hotspot, where the sound plays and how the controls look. Switch with one click.
+- **Your setup in a file**, for another PC, or one page of it for a friend.
 - **Nothing runs unless the app does.** Quit stops everything. Starting with Windows is optional and off by default.
 
 ## What you need
@@ -67,8 +69,21 @@ Under **The controls** in the app:
 - **Show with a program:** the page shows while that program is in front. When you leave it, the page from before comes back.
 - **Switches:** **Sound here** plays the PC's sound on the device you tap, while it is open as a display. **Away** and
   **Hotspot** ask for a second tap, because they can disconnect a device that uses the PC's hotspot. They are blue while on.
+  **Microphone** mutes the PC's microphones for every program, and is red while muted. It stays muted when you quit the app.
+- **Shortcuts:** click **Record** and press the keys, or choose them from the list. Windows keeps Ctrl+Alt+Delete and Win+L for
+  itself. Letters that American keyboards don't have show the American key's name.
+- **Timer:** 1 to 180 minutes. Tap twice to stop it early, or once while it rings. Quitting the app ends it.
 
 To switch between **Home** and **Away**, use **This PC** in the app or right-click its icon near the clock.
+
+### Your setup in a file
+
+**Your setup** on the main screen saves your pages, buttons, pictures and settings in one file, and opens it again on this or
+another PC. To give a friend one page, click the share symbol next to its name; they open it with **Open a file**. The app shows
+what the buttons do before it adds them: only accept files from people you trust, because buttons can start programs.
+
+Discord's ID and secret and the pairing of your devices are never in the file. The addresses of files that buttons open are,
+and those can contain your Windows user name. The file with your whole setup also has your devices' names.
 
 ### Extra buttons
 
