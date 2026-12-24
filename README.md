@@ -7,7 +7,8 @@ sound on the device you pick. Free and open source.
 - **Sound where you want it.** This PC, the tablet or the phone (and the headphones paired with it). Switch any time.
 - **Music and volume controls.** Album cover, previous / play / next, and a volume slider for each program and the PC, on
   their own or beside the monitor. Tap a slider's icon to mute it.
-- **Your own pages of buttons**, like a stream deck: open apps, websites and files, or press shortcuts on the PC.
+- **Your own pages of buttons**, like a stream deck: open apps, websites and files, or press shortcuts on the PC. One button
+  can do several things in order, with your own icon and color, and a page can show by itself with a program.
 - **Voice chat buttons, if you want them.** Mute and deafen for Discord and TeamSpeak 3 while they're open, and a button that
   locks the PC. All are off until you turn them on in the app.
 - **Taps don't steal your mouse.** A tap on the tablet works like a finger on a touchscreen: the pointer stays where it is, and
@@ -61,6 +62,11 @@ Under **The controls** in the app:
   both. All devices can show the same pages, or each its own. A shortcut goes to the window you're using on the PC, unless
   that one runs as administrator.
 - **Volume sliders:** turn off the ones you don't need.
+- **A button's own screen:** click the pencil next to it to change its name, color and icon (a symbol or your own picture), and
+  to add up to 10 steps that run in order. After an app, add a wait before a shortcut for it.
+- **Show with a program:** the page shows while that program is in front. When you leave it, the page from before comes back.
+- **Switches:** **Sound here** plays the PC's sound on the device you tap, while it is open as a display. **Away** and
+  **Hotspot** ask for a second tap, because they can disconnect a device that uses the PC's hotspot. They are blue while on.
 
 To switch between **Home** and **Away**, use **This PC** in the app or right-click its icon near the clock.
 
