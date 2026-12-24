@@ -10,19 +10,28 @@ pub fn now() -> usize {
 }
 
 fn keep(devices: &[Device]) -> String {
-    let strip = |d: &Device| (d.id.clone(), json!([d.strip.percent, d.strip.edge, d.strip.hide]));
+    let strip = |d: &Device| (d.id.clone(), pack(&d.strip));
     let strips: serde_json::Map<_, _> = devices.iter().map(strip).collect();
     json!({"hotspot": system::setting("hotspot"), "sound": system::setting("sound"), "strips": strips}).to_string()
 }
 
-/// The controls a device had there, if they were different.
-fn change(kept: &Value, d: &Device) -> Option<Strip> {
-    let [percent, edge, hide] = kept["strips"][&d.id].as_array()?.as_slice() else { return None };
-    let strip = Strip {
-        percent: percent.as_u64()? as u32,
+pub fn pack(strip: &Strip) -> Value {
+    json!([strip.percent, strip.edge, strip.hide])
+}
+
+pub fn unpack(kept: &Value) -> Option<Strip> {
+    let [percent, edge, hide] = kept.as_array()?.as_slice() else { return None };
+    Some(Strip {
+        // The sizes that the app lets the user choose.
+        percent: percent.as_u64()?.clamp(6, 35) as u32,
         edge: EDGES.into_iter().find(|e| edge == e)?,
         hide: hide.as_bool()?,
-    };
+    })
+}
+
+/// The controls a device had there, if they were different.
+fn change(kept: &Value, d: &Device) -> Option<Strip> {
+    let strip = unpack(&kept["strips"][&d.id])?;
     (strip != d.strip).then_some(strip)
 }
 

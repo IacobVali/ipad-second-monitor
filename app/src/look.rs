@@ -14,6 +14,8 @@ pub const COPY: &str = "\u{E8C8}";
 pub const POWER: &str = "\u{E7E8}";
 pub const DELETE: &str = "\u{E74D}";
 pub const UP: &str = "\u{E70E}";
+pub const KEYBOARD: &str = "\u{E765}";
+pub const SHARE: &str = "\u{E72D}";
 pub const EDIT: &str = "\u{E70F}";
 
 pub struct Palette {

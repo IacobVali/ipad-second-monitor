@@ -1,5 +1,5 @@
 //! Extra buttons in the controls: mute and deafen for voice chat, and locking the PC.
-use crate::{discord, media, pages::press_keys, system};
+use crate::{discord, media, mic, pages::press_keys, system};
 use std::{
     io::{BufRead, BufReader, Error, ErrorKind, Result, Write},
     net::{SocketAddr, TcpStream},
@@ -20,6 +20,7 @@ use windows::Win32::{
 pub const DISCORD: &str = "button-discord";
 pub const TEAMSPEAK: &str = "button-teamspeak";
 pub const LOCK: &str = "button-lock";
+pub const MICROPHONE: &str = "button-microphone";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -27,6 +28,8 @@ pub enum Kind {
     DiscordSound,
     SpeakMic,
     SpeakSound,
+    /// All of the PC's microphones.
+    Mic,
     Lock,
 }
 
@@ -48,8 +51,8 @@ pub struct Extras {
 }
 
 impl Extras {
-    /// Which buttons to show now. Call about once a second.
-    pub fn look(&mut self) {
+    /// Which buttons to show now, with the microphones as they are. Call about once a second.
+    pub fn look(&mut self, mic: Option<bool>) {
         let on = |name| system::setting(name) == "on";
         self.shown.clear();
         let mut pair = |program: Option<String>, kinds: [Kind; 2], muted: [Option<bool>; 2]| {
@@ -69,6 +72,9 @@ impl Extras {
             (self.speak, self.failed) = (None, None);
         }
         pair(speak, [Kind::SpeakMic, Kind::SpeakSound], muted.map_or([None; 2], |m| m.map(Some)));
+        if on(MICROPHONE) {
+            self.shown.push(Extra { kind: Kind::Mic, program: String::new(), muted: mic });
+        }
         if on(LOCK) {
             self.shown.push(Extra { kind: Kind::Lock, program: String::new(), muted: None });
         }
@@ -99,6 +105,11 @@ impl Extras {
             Kind::SpeakMic | Kind::SpeakSound => {
                 let (Some(speak), Some(muted)) = (&mut self.speak, extra.muted) else { return };
                 if speak.mute(extra.kind == Kind::SpeakMic, !muted).is_ok() {
+                    extra.muted = Some(!muted);
+                }
+            }
+            Kind::Mic => {
+                if let Some(muted) = extra.muted && mic::mute(!muted).is_ok() {
                     extra.muted = Some(!muted);
                 }
             }

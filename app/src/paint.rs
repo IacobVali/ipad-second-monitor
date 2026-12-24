@@ -354,7 +354,11 @@ impl Painter {
 
     /// The red line of something muted, with a dark edge so it shows on any icon.
     pub fn strike(&self, rect: Rect) -> Result<()> {
-        for (half, color) in [(rect.w * 0.09, BACK), (rect.w * 0.05, RED)] {
+        self.strike_in(rect, BACK, RED)
+    }
+
+    pub fn strike_in(&self, rect: Rect, edge: D2D1_COLOR_F, line: D2D1_COLOR_F) -> Result<()> {
+        for (half, color) in [(rect.w * 0.09, edge), (rect.w * 0.05, line)] {
             let (l, t, r, b) = (rect.x, rect.y, rect.right(), rect.bottom());
             self.shape(&[(l - half, t + half), (l + half, t - half), (r + half, b - half), (r - half, b + half)], color)?;
         }

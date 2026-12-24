@@ -24,34 +24,36 @@ pub fn steps(limit: u32) -> Vec<u32> {
 /// Long clear notes: lost sound makes them rattle.
 fn melody() -> &'static [u8] {
     static WAV: OnceLock<Vec<u8>> = OnceLock::new();
-    WAV.get_or_init(|| {
-        const RATE: u32 = 44_100;
-        const NOTES: [f32; 8] = [261.63, 329.63, 392.0, 523.25, 440.0, 349.23, 293.66, 392.0];
-        let length = RATE as usize * 3 / 4;
-        let mut sound = Vec::with_capacity(NOTES.len() * length * 2);
-        for note in NOTES {
-            for i in 0..length {
-                let t = i as f32 / RATE as f32;
-                let wave = |f: f32| (t * f * std::f32::consts::TAU).sin();
-                let soft = (i.min(length - i) as f32 / 1500.0).min(1.0);
-                let level = (wave(note) + 0.4 * wave(note * 2.0) + 0.5 * wave(note / 2.0)) * soft * 7000.0;
-                sound.extend((level as i16).to_le_bytes());
-            }
+    WAV.get_or_init(|| wav(&[261.63, 329.63, 392.0, 523.25, 440.0, 349.23, 293.66, 392.0], RATE as usize * 3 / 4))
+}
+
+const RATE: u32 = 44_100;
+
+/// A sound file with these notes, each this many samples long; 0 is a pause.
+pub fn wav(notes: &[f32], length: usize) -> Vec<u8> {
+    let mut sound = Vec::with_capacity(notes.len() * length * 2);
+    for &note in notes {
+        for i in 0..length {
+            let t = i as f32 / RATE as f32;
+            let wave = |f: f32| (t * f * std::f32::consts::TAU).sin();
+            let soft = (i.min(length - i) as f32 / 1500.0).min(1.0);
+            let level = (wave(note) + 0.4 * wave(note * 2.0) + 0.5 * wave(note / 2.0)) * soft * 7000.0;
+            sound.extend((level as i16).to_le_bytes());
         }
-        let size = sound.len() as u32;
-        let mut wav = Vec::with_capacity(sound.len() + 44);
-        wav.extend(b"RIFF");
-        wav.extend((size + 36).to_le_bytes());
-        wav.extend(b"WAVEfmt ");
-        wav.extend(16u32.to_le_bytes());
-        wav.extend([1u16, 1].into_iter().flat_map(u16::to_le_bytes)); // PCM, mono
-        wav.extend([RATE, RATE * 2].into_iter().flat_map(u32::to_le_bytes));
-        wav.extend([2u16, 16].into_iter().flat_map(u16::to_le_bytes));
-        wav.extend(b"data");
-        wav.extend(size.to_le_bytes());
-        wav.extend(sound);
-        wav
-    })
+    }
+    let size = sound.len() as u32;
+    let mut wav = Vec::with_capacity(sound.len() + 44);
+    wav.extend(b"RIFF");
+    wav.extend((size + 36).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend([1u16, 1].into_iter().flat_map(u16::to_le_bytes)); // PCM, mono
+    wav.extend([RATE, RATE * 2].into_iter().flat_map(u32::to_le_bytes));
+    wav.extend([2u16, 16].into_iter().flat_map(u16::to_le_bytes));
+    wav.extend(b"data");
+    wav.extend(size.to_le_bytes());
+    wav.extend(sound);
+    wav
 }
 
 static RUNNING: AtomicBool = AtomicBool::new(false);

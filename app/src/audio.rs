@@ -18,8 +18,8 @@ pub struct Output {
 }
 
 impl Output {
-    /// A speaker nobody hears.
-    fn is_virtual(&self) -> bool {
+    /// A speaker nobody hears, or a microphone nobody speaks into.
+    pub fn is_virtual(&self) -> bool {
         self.name.contains("VB-Audio") || self.name.contains("Steam Streaming")
     }
 }
@@ -49,8 +49,13 @@ pub fn enumerator() -> Result<IMMDeviceEnumerator> {
 }
 
 pub fn outputs() -> Result<Vec<Output>> {
+    devices(eRender)
+}
+
+/// The speakers, or the microphones.
+pub fn devices(kind: EDataFlow) -> Result<Vec<Output>> {
     unsafe {
-        let list = enumerator()?.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+        let list = enumerator()?.EnumAudioEndpoints(kind, DEVICE_STATE_ACTIVE)?;
         (0..list.GetCount()?)
             .map(|i| {
                 let device = list.Item(i)?;

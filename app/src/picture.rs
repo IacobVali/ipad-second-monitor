@@ -6,7 +6,7 @@ use windows::{
         Graphics::Imaging::*,
         System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree},
         UI::Shell::{
-            Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
+            Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, FileSaveDialog, IFileDialog, SIGDN_FILESYSPATH,
         },
     },
     core::{HSTRING, PCWSTR, Result, w},
@@ -14,6 +14,8 @@ use windows::{
 
 /// Larger than any button's icon.
 const SIDE: u32 = 512;
+/// Reading a larger one would take long.
+const LARGEST: u32 = 20_000;
 
 fn folder() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Second Screen").join("icons")
@@ -23,20 +25,59 @@ pub fn path(name: &str) -> String {
     folder().join(name).to_string_lossy().into_owned()
 }
 
-/// Windows' own window for choosing a program or a picture; none when the user cancels. Call from its own thread.
-pub fn choose(program: bool) -> Option<String> {
-    let (name, files) = if program { (w!("Programs"), w!("*.exe")) } else { (w!("Pictures"), w!("*.png;*.jpg;*.jpeg;*.bmp")) };
+#[derive(Clone, Copy, PartialEq)]
+pub enum Files {
+    Program,
+    Picture,
+    Setup,
+}
+
+/// Windows' own window for choosing a file; none when the user cancels. Call from its own thread.
+pub fn choose(kind: Files) -> Option<String> {
+    ask(kind, None)
+}
+
+/// The same for a new file of this name, with a setup or a page.
+pub fn save_as(name: &str) -> Option<String> {
+    ask(Files::Setup, Some(name))
+}
+
+fn ask(kind: Files, new: Option<&str>) -> Option<String> {
+    let (name, files) = match kind {
+        Files::Program => (w!("Programs"), w!("*.exe")),
+        Files::Picture => (w!("Pictures"), w!("*.png;*.jpg;*.jpeg;*.bmp")),
+        Files::Setup => (w!("Second Screen setup"), w!("*.json")),
+    };
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let class = if new.is_some() { &FileSaveDialog } else { &FileOpenDialog };
+        let dialog: IFileDialog = CoCreateInstance(class, None, CLSCTX_INPROC_SERVER).ok()?;
         dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: name, pszSpec: files }]).ok()?;
-        dialog.SetOptions(dialog.GetOptions().ok()? | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM).ok()?;
+        let mut options = dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM;
+        if let Some(new) = new {
+            // A page's name can have letters that files can't.
+            let new = new.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], " ");
+            dialog.SetFileName(&HSTRING::from(new)).ok()?;
+            dialog.SetDefaultExtension(w!("json")).ok()?;
+        } else {
+            options |= FOS_FILEMUSTEXIST;
+        }
+        dialog.SetOptions(options).ok()?;
         dialog.Show(None).ok()?;
         let path = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let copy = path.to_string().ok();
         CoTaskMemFree(Some(path.0.cast()));
         copy
     }
+}
+
+/// [`keep`] for a picture from a setup file.
+pub fn keep_bytes(bytes: &[u8]) -> std::result::Result<String, String> {
+    let from = std::env::temp_dir().join(format!("second-screen-{}.png", std::process::id()));
+    std::fs::write(&from, bytes).map_err(|e| e.to_string())?;
+    let kept = keep(&from.to_string_lossy());
+    let _ = std::fs::remove_file(from);
+    kept
 }
 
 /// Keeps the middle square of a picture, small; gives its name.
@@ -64,7 +105,7 @@ fn shrink(from: &str, to: &str) -> Result<()> {
         let (mut w, mut h) = (0, 0);
         picture.GetSize(&mut w, &mut h)?;
         let square = w.min(h);
-        if square == 0 {
+        if square == 0 || w.max(h) > LARGEST {
             return Err(E_FAIL.into());
         }
         let middle = wic.CreateBitmapClipper()?;

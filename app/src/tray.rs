@@ -1,6 +1,6 @@
 //! The part that stays running: tray icon, engine, sound and cursor. The window is a separate
 //! process, so its memory is free while it is closed.
-use crate::{audio, cursor, display, hotspot, engine::{self, Engine}, place, strip, system, ui};
+use crate::{audio, cursor, display, hotspot, engine::{self, Engine}, mic, place, strip, system, ui};
 use std::{
     process::{Child, Command},
     sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
@@ -49,6 +49,7 @@ fn worker() {
         if wanted {
             hotspot::look();
         }
+        mic::keep();
         if let Ok(engine) = Engine::new() {
             if !configured {
                 engine::start();

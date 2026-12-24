@@ -100,9 +100,27 @@ pub fn inside_addresses() -> Vec<String> {
 }
 
 pub fn basic_auth(user: &str, password: &str) -> String {
-    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::from("Basic ");
-    for chunk in format!("{user}:{password}").as_bytes().chunks(3) {
+    format!("Basic {}", base64(format!("{user}:{password}").as_bytes()))
+}
+
+const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+pub fn from_base64(text: &str) -> Option<Vec<u8>> {
+    let mut out = vec![];
+    for chunk in text.trim_end_matches('=').as_bytes().chunks(4) {
+        let mut n = 0u32;
+        for c in chunk {
+            n = n << 6 | ABC.iter().position(|a| a == c)? as u32;
+        }
+        let bytes = (n << (6 * (4 - chunk.len()))).to_be_bytes();
+        out.extend(&bytes[1..chunk.len()]);
+    }
+    Some(out)
+}
+
+pub fn base64(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
         let n = chunk.iter().fold(0u32, |n, b| n << 8 | *b as u32) << (8 * (3 - chunk.len()));
         for i in 0..4 {
             out.push(if i <= chunk.len() { ABC[(n >> (18 - 6 * i)) as usize & 63] as char } else { '=' });
@@ -117,5 +135,13 @@ mod tests {
     fn basic_auth_matches_the_standard_example() {
         assert_eq!(super::basic_auth("Aladdin", "open sesame"), "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
         assert_eq!(super::basic_auth("a", "bc"), "Basic YTpiYw==");
+    }
+
+    #[test]
+    fn base64_comes_back() {
+        for bytes in [&b""[..], b"a", b"ab", b"abc", &[0, 255, 128, 7]] {
+            assert_eq!(super::from_base64(&super::base64(bytes)).unwrap(), bytes);
+        }
+        assert!(super::from_base64("a!b=").is_none());
     }
 }

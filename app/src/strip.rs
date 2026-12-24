@@ -9,7 +9,7 @@ use crate::{
     paint::{self, BACK, BLUE, DIM, GREY, Painter, Rect, WHITE},
     picture,
     switches::{Now, Switch},
-    system,
+    extras, mic, system, timer,
 };
 use std::{collections::HashMap, time::{Duration, Instant}};
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
@@ -74,7 +74,7 @@ impl Places {
             let some = if extras > 0 { 1.0 } else { 0.0 };
             let side = (h * (0.52 - 0.1 * some)).min(w * 0.7);
             let button = (h * 0.16).min(w * 0.2);
-            let size = (h * 0.15).min(w * 0.18);
+            let size = (h * 0.15).min(w * 0.18).min(w * 0.96 / extras.max(1) as f32);
             let top = (h - side - button * 2.1 - size * some) / 2.0;
             let cover = Rect::new((w - side) / 2.0, top, side, side);
             let title = Rect::new(w * 0.08, top + side, w * 0.84, button * 0.9);
@@ -344,6 +344,7 @@ impl Strips {
             }
             let pages = self.pages.get_or_insert_with(Pages::read);
             view.follow(pages.of(&view.screen.id), &self.front);
+            self.now.timers = timer::now();
             let shows = (
                 self.track.clone(), self.volumes.clone(), self.extras.shown.clone(), pages.clone(), self.now.clone(),
                 (view.page, view.pressed(), view.saying(), view.scroll),
@@ -382,9 +383,9 @@ impl Strips {
             }
             self.seen = now;
         }
-        self.now = Now::read();
+        self.now = Now::read(pages.uses(Switch::Microphone) || system::setting(extras::MICROPHONE) == "on");
         self.pages = Some(pages);
-        self.extras.look();
+        self.extras.look(self.now.mic);
         self.read = Some(Instant::now());
     }
 
@@ -479,10 +480,23 @@ impl Strips {
                         let blocked = button.switch().and_then(|s| self.now.of(s, &tap.id, !view.screen.all).1);
                         let again = view.saying() == Some((i, AGAIN));
                         view.says = None;
-                        if button.switch() == Some(Switch::Sound) && let Some(why) = blocked {
+                        if let Some(timer) = timer::now().iter().find(|t| t.on(button)) {
+                            if again || timer.rings {
+                                timer::stop(button);
+                            } else {
+                                view.says = Some((view.page, i, AGAIN, Instant::now()));
+                            }
+                            return;
+                        }
+                        if let (Some(Switch::Sound | Switch::Microphone), Some(why)) = (button.switch(), blocked) {
                             view.says = Some((view.page, i, why, Instant::now()));
                         } else if button.asks() && !again {
                             view.says = Some((view.page, i, AGAIN, Instant::now()));
+                        } else if let (Some(Switch::Microphone), Some(muted)) = (button.switch(), self.now.mic) {
+                            // Quick, and it must show at once.
+                            if mic::mute(!muted).is_ok() {
+                                self.now.mic = Some(!muted);
+                            }
                         } else {
                             pages::press(button, &tap.id);
                         }
@@ -625,15 +639,15 @@ impl View {
         for (rect, extra) in places.extras.iter().zip(extras) {
             let part = |x: f32, y: f32, size: f32| Rect::new(rect.x + rect.w * x, rect.y + rect.h * y, rect.w * size, rect.h * size);
             p.fill(part(0.06, 0.06, 0.88), rect.w * 0.18, DIM)?;
-            let lock = extra.kind == Kind::Lock;
+            let lock = matches!(extra.kind, Kind::Lock | Kind::Mic);
             let symbol = match extra.kind {
-                Kind::DiscordMic | Kind::SpeakMic => "\u{E720}",
+                Kind::DiscordMic | Kind::SpeakMic | Kind::Mic => "\u{E720}",
                 Kind::DiscordSound | Kind::SpeakSound => "\u{E7F6}",
                 Kind::Lock => "\u{E72E}",
             };
             let at = if lock { part(0.25, 0.25, 0.5) } else { part(0.16, 0.16, 0.5) };
-            // TeamSpeak can't be muted while it is on no server.
-            let ready = extra.muted.is_some() || !matches!(extra.kind, Kind::SpeakMic | Kind::SpeakSound);
+            // TeamSpeak can't be muted while it is on no server, nor a PC without a microphone.
+            let ready = extra.muted.is_some() || !matches!(extra.kind, Kind::SpeakMic | Kind::SpeakSound | Kind::Mic);
             p.symbol(symbol, at, if ready { WHITE } else { GREY })?;
             if extra.muted == Some(true) {
                 p.strike(at)?;
@@ -700,19 +714,29 @@ impl View {
                 continue;
             };
             let (on, blocked) = button.switch().map_or((false, None), |s| now.of(s, &self.screen.id, !self.screen.all));
-            let (_, rgb) = COLORS[button.color];
-            let fill = if on || (button.color == 0 && self.pressed() == Some(i)) { BLUE } else { paint::color(rgb) };
+            let timer = now.timers.iter().find(|t| t.on(button));
+            let muted = on && button.switch() == Some(Switch::Microphone);
+            let on = on || timer.is_some_and(|t| !t.rings);
+            // Muted is red, and a timer that rings blinks in yellow.
+            let color = if muted { 1 } else if timer.is_some_and(|t| t.lit) { 3 } else { button.color };
+            let (on, (_, rgb)) = (on && !muted, COLORS[color]);
+            let fill = if on || (color == 0 && self.pressed() == Some(i)) { BLUE } else { paint::color(rgb) };
             p.fill(inside, tile.h * 0.12, fill)?;
-            if button.color != 0 && self.pressed() == Some(i) {
+            if color != 0 && self.pressed() == Some(i) {
                 p.fill(inside, tile.h * 0.12, D2D1_COLOR_F { a: 0.3, ..WHITE })?;
             }
             // Light on the dark colors: gray, red and purple.
-            let ink = if !on && matches!(button.color, 0 | 1 | 6) { WHITE } else { BACK };
+            let ink = if !on && matches!(color, 0 | 1 | 6) { WHITE } else { BACK };
             let side = tile.h * 0.44;
             let icon = Rect::new(tile.x + (tile.w - side) / 2.0, tile.y + tile.h * 0.15, side, side);
             Self::draw_icon(p, button, icon, if blocked.is_some() { D2D1_COLOR_F { a: 0.5, ..ink } } else { ink })?;
+            if muted {
+                p.strike_in(icon, paint::color(rgb), WHITE)?;
+            }
             let name = match self.saying() {
                 Some((at, text)) if at == i => text,
+                _ if timer.is_some() => timer.map_or("", |t| &t.text),
+                _ if muted => "Muted",
                 // On its way, such as a hotspot that Windows hasn't started.
                 _ if on => blocked.unwrap_or(&button.name),
                 _ => &button.name,
@@ -742,6 +766,8 @@ impl View {
             (Icon::Own, Some(Does::Switch(Switch::Sound))) => '\u{E767}',
             (Icon::Own, Some(Does::Switch(Switch::Place))) => '\u{E709}',
             (Icon::Own, Some(Does::Switch(Switch::Hotspot))) => '\u{E701}',
+            (Icon::Own, Some(Does::Switch(Switch::Microphone))) => '\u{E720}',
+            (Icon::Own, Some(Does::Timer(_))) => '\u{E916}',
             (Icon::Own, _) => '\u{E765}',
         };
         p.symbol(&symbol.to_string(), at, ink)
@@ -830,9 +856,9 @@ mod tests {
     #[test]
     fn extra_buttons_have_their_own_place() {
         for (width, height, full) in
-            [(2360.0, 200.0, false), (1640.0, 192.0, false), (2360.0, 1640.0, true), (1178.0, 2556.0, true), (288.0, 1640.0, true)]
+            [(2360.0, 200.0, false), (1640.0, 192.0, false), (2360.0, 1640.0, true), (1178.0, 2556.0, true), (2556.0, 1178.0, true), (288.0, 1640.0, true)]
         {
-            for count in 1..=5 {
+            for count in 1..=6 {
                 let places = Places::new(width, height, full, 3, count, 0.0);
                 assert_eq!(places.extras.len(), count);
                 let others = places.buttons.iter().chain(&places.cells).chain([&places.cover]);
@@ -989,8 +1015,10 @@ mod tests {
             extra(Kind::DiscordSound, r"C:\Windows\explorer.exe", None),
             extra(Kind::SpeakMic, r"C:\Windows\System32\mspaint.exe", Some(true)),
             extra(Kind::SpeakSound, r"C:\Windows\System32\mspaint.exe", Some(false)),
+            extra(Kind::Mic, "", Some(true)),
             extra(Kind::Lock, "", None),
         ];
+        timer::start(&Own::new("Tea", Does::Timer(4)), 4);
         let mut painter = Painter::new().unwrap();
         for (name, width, height, all) in
             [("strip", 2360, 200, false), ("side", 288, 1640, false), ("pad", 2360, 1640, true), ("phone", 2556, 1178, true), ("upright", 1640, 2360, true)]
@@ -998,7 +1026,7 @@ mod tests {
             let screen = Screen { id: String::new(), width, height, all, hide: false };
             for (page, tabs) in [(0, true), (1, true), (2, false)] {
                 let (screen, pages) = (screen.clone(), pages::examples(tabs));
-                let now = Now { sound: screen.id.clone(), away: true, hotspot: (true, false) };
+                let now = Now { sound: screen.id.clone(), away: true, hotspot: (true, false), mic: Some(true), timers: timer::now() };
                 let view = View { page, ..View::new(screen) };
                 let started = Instant::now();
                 let picture = view.draw(&mut painter, &track, &volumes, &extras, &pages, &now).unwrap();

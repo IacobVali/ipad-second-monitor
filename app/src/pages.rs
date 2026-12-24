@@ -1,5 +1,5 @@
 //! The controls' own pages: buttons that open something or press keys, as the user set them up.
-use crate::{cursor, picture, switches::{self, Switch}, system};
+use crate::{cursor, picture, switches::{self, Switch}, system, timer};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Mutex, thread::sleep, time::Duration};
 use windows::{
@@ -29,6 +29,8 @@ pub const LARGEST: [usize; 2] = [8, 6];
 pub const GRID: [usize; 2] = [4, 3];
 /// The most steps for one button.
 pub const STEPS: usize = 10;
+/// The most buttons on one page.
+const BUTTONS: usize = 200;
 /// The longest wait, in seconds.
 pub const WAIT: u64 = 10;
 /// A button's colors; the first is the usual one.
@@ -57,6 +59,21 @@ pub enum Does {
     /// Seconds, so that a program can open before the next step.
     Wait(u64),
     Switch(Switch),
+    /// Minutes, counted down on the button.
+    Timer(u64),
+}
+
+impl Does {
+    /// In words, with everything it opens or presses.
+    pub fn about(&self) -> String {
+        match self {
+            Self::Open(what) => format!("Open {what}"),
+            Self::Keys(keys) => format!("Press {keys}"),
+            Self::Wait(seconds) => format!("Wait {seconds} s"),
+            Self::Timer(minutes) => format!("Timer {minutes} min"),
+            Self::Switch(switch) => switches::ALL.iter().find(|(s, ..)| s == switch).map_or("", |(.., name)| name).into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -94,9 +111,13 @@ impl Button {
         if let [Does::Switch(switch)] = self.steps[..] { Some(switch) } else { None }
     }
 
+    fn uses(&self, switch: Switch) -> bool {
+        self.steps.contains(&Does::Switch(switch))
+    }
+
     /// It can disconnect the device it is on, so it wants a second tap.
     pub fn asks(&self) -> bool {
-        self.steps.iter().any(|s| matches!(s, Does::Switch(Switch::Hotspot | Switch::Place)))
+        self.uses(Switch::Hotspot) || self.uses(Switch::Place)
     }
 }
 
@@ -139,6 +160,8 @@ impl Pages {
                 Some(Does::Keys(keys.into()))
             } else if let Some(seconds) = s["wait"].as_u64() {
                 Some(Does::Wait(seconds.clamp(1, WAIT)))
+            } else if let Some(minutes) = s["timer"].as_u64() {
+                Some(Does::Timer(minutes.clamp(1, timer::LONGEST)))
             } else if let Some(name) = s["switch"].as_str() {
                 switches::ALL.iter().find(|(_, saved, _)| *saved == name).map(|(switch, ..)| Does::Switch(*switch))
             } else {
@@ -161,7 +184,7 @@ impl Pages {
             name: word(&p["name"]),
             grid: [side(p, 0), side(p, 1)],
             programs: p["programs"].as_array().into_iter().flatten().map(word).collect(),
-            buttons: p["buttons"].as_array().into_iter().flatten().map(button).collect(),
+            buttons: p["buttons"].as_array().into_iter().flatten().take(BUTTONS).map(button).collect(),
         };
         let list = |l: &Value| l.as_array().into_iter().flatten().take(MOST).map(page).collect();
         Self {
@@ -172,11 +195,12 @@ impl Pages {
         }
     }
 
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let step = |s: &Does| match s {
             Does::Open(what) => json!({"open": what}),
             Does::Keys(keys) => json!({"keys": keys}),
             Does::Wait(seconds) => json!({"wait": seconds}),
+            Does::Timer(minutes) => json!({"timer": minutes}),
             Does::Switch(switch) => json!({"switch": switches::ALL.iter().find(|(s, ..)| s == switch).map(|(_, name, _)| name)}),
         };
         let button = |b: &Button| {
@@ -207,15 +231,50 @@ impl Pages {
         self.lists.values().flatten().any(|p| p.programs.iter().any(|name| name == program))
     }
 
+    fn buttons(&self) -> impl Iterator<Item = &Button> {
+        self.lists.values().flatten().flat_map(|p| &p.buttons)
+    }
+
+    pub fn uses(&self, switch: Switch) -> bool {
+        self.buttons().any(|b| b.uses(switch))
+    }
+
+    pub fn pictures(&self) -> Vec<String> {
+        self.buttons().filter_map(|b| if let Icon::Picture(name) = &b.icon { Some(name.clone()) } else { None }).collect()
+    }
+
+    /// Gives the pictures their new names. A button whose picture has none loses it.
+    pub fn rename_pictures(&mut self, new: &BTreeMap<String, String>) {
+        for b in self.lists.values_mut().flatten().flat_map(|p| &mut p.buttons) {
+            if let Icon::Picture(name) = &b.icon {
+                b.icon = new.get(name).cloned().map_or(Icon::Own, Icon::Picture);
+            }
+        }
+    }
+
+    /// Only this page, for everyone.
+    pub fn only(page: &Page) -> Self {
+        Self { lists: [(String::new(), vec![page.clone()])].into(), ..Self::parse("") }
+    }
+
+    /// Devices without pages of their own get the first ones there are.
+    pub fn for_all(mut self) -> Self {
+        if let (false, Some(first)) = (self.lists.contains_key(""), self.lists.values().next().cloned()) {
+            self.lists.insert(String::new(), first);
+        }
+        self
+    }
+
+    /// Every page, with whose it is.
+    pub fn all(&self) -> impl Iterator<Item = (&str, &Page)> {
+        self.lists.iter().flat_map(|(id, pages)| pages.iter().map(|p| (id.as_str(), p)))
+    }
+
     /// Deletes the pictures that no button has any more.
     pub fn clean(&self) {
-        let used: Vec<_> = self.lists.values().flatten().flat_map(|p| &p.buttons).filter_map(|b| match &b.icon {
-            Icon::Picture(name) => Some(name.clone()),
-            _ => None,
-        }).collect();
         // No pages at all may mean that Windows didn't give them.
         if !self.lists.is_empty() {
-            picture::clean(&used);
+            picture::clean(&self.pictures());
         }
     }
 
@@ -229,7 +288,7 @@ impl Pages {
 /// Does what a button on a device is for, without holding up the controls. Again only once it is done.
 pub fn press(button: &Button, device: &str) {
     static BUSY: Mutex<Vec<Vec<Does>>> = Mutex::new(vec![]);
-    let (steps, device) = (button.steps.clone(), device.to_owned());
+    let (steps, button, device) = (button.steps.clone(), button.clone(), device.to_owned());
     let mut busy = BUSY.lock().unwrap();
     if busy.contains(&steps) {
         return;
@@ -243,6 +302,7 @@ pub fn press(button: &Button, device: &str) {
                 Does::Keys(keys) => press_keys(&codes(keys).unwrap_or_default()),
                 Does::Wait(seconds) => sleep(Duration::from_secs(*seconds)),
                 Does::Switch(switch) => _ = switches::flip(*switch, &device),
+                Does::Timer(minutes) => timer::start(&button, *minutes),
             }
         }
         BUSY.lock().unwrap().retain(|s| *s != steps);
@@ -274,7 +334,7 @@ fn open(what: &str) -> Result<()> {
 pub fn press_keys(keys: &[VIRTUAL_KEY]) {
     let event = |key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| {
         // Arrows and their neighbours, the Windows key and the music keys; without this they are the number pad's.
-        let far = matches!(key.0, 0x21..=0x28 | 0x2C..=0x2E | 0x5B | 0xAD..=0xB3);
+        let far = matches!(key.0, 0x21..=0x28 | 0x2C..=0x2E | 0x5B | 0x5D | 0x6F | 0xAD..=0xB3);
         let ki = KEYBDINPUT {
             wVk: key,
             wScan: unsafe { MapVirtualKeyW(key.0 as u32, MAPVK_VK_TO_VSC) } as u16,
@@ -303,10 +363,16 @@ pub fn keys() -> Vec<(String, u16)> {
         ("Insert", 0x2D), ("Home", 0x24), ("End", 0x23), ("Page Up", 0x21), ("Page Down", 0x22), ("Left", 0x25),
         ("Up", 0x26), ("Right", 0x27), ("Down", 0x28), ("Print Screen", 0x2C), ("Play/Pause", 0xB3),
         ("Next track", 0xB0), ("Previous track", 0xB1), ("Mute", 0xAD), ("Volume down", 0xAE), ("Volume up", 0xAF),
+        // As on an American keyboard; others have their own letters there.
+        ("Comma", 0xBC), ("Period", 0xBE), ("Minus", 0xBD), ("Equals", 0xBB), ("Semicolon", 0xBA), ("Slash", 0xBF),
+        ("Backslash", 0xDC), ("Left bracket", 0xDB), ("Right bracket", 0xDD), ("Quote", 0xDE), ("Backtick", 0xC0),
+        ("Beside left Shift", 0xE2), ("Num star", 0x6A), ("Num plus", 0x6B), ("Num minus", 0x6D), ("Num period", 0x6E),
+        ("Num slash", 0x6F), ("Pause", 0x13), ("Menu", 0x5D), ("Stop", 0xB2),
     ];
     let letters = ('A'..='Z').chain('0'..='9').map(|c| (c.to_string(), c as u16));
     let numbered = (1..=24).map(|n| (format!("F{n}"), 0x6F + n));
-    letters.chain(numbered).chain(named.map(|(name, code)| (name.into(), code))).collect()
+    let pad = (0..10).map(|n| (format!("Num {n}"), 0x60 + n));
+    letters.chain(numbered).chain(pad).chain(named.map(|(name, code)| (name.into(), code))).collect()
 }
 
 fn codes(text: &str) -> Option<Vec<VIRTUAL_KEY>> {
@@ -358,7 +424,8 @@ pub fn examples(tabs: bool) -> Pages {
         keys("A longer name than fits", "Ctrl+Shift+M"),
     ];
     let mut many = vec![switch("Sound here", Switch::Sound), switch("Away", Switch::Place), switch("Hotspot", Switch::Hotspot)];
-    many.extend((3..40).map(|i| Button { color: i % 8, ..keys(&format!("Key {i}"), "F13") }));
+    many.extend([switch("Microphone", Switch::Microphone), Button::new("Tea", Does::Timer(4))]);
+    many.extend((5..40).map(|i| Button { color: i % 8, ..keys(&format!("Key {i}"), "F13") }));
     let page = |name: &str, grid, buttons| Page { name: name.into(), grid, buttons, programs: vec![] };
     Pages {
         tabs,
@@ -377,7 +444,7 @@ mod tests {
         let mut pages = examples(false);
         let page = &mut pages.edit("")[0];
         page.programs = vec!["game.exe".into()];
-        page.buttons[0].steps.extend([Does::Wait(2), Does::Keys("Ctrl+M".into()), Does::Switch(Switch::Sound)]);
+        page.buttons[0].steps.extend([Does::Timer(25), Does::Wait(2), Does::Keys("Ctrl+M".into()), Does::Switch(Switch::Sound)]);
         page.buttons[0].icon = Icon::Picture("a.png".into());
         assert_eq!(Pages::parse(&pages.text()), pages);
         let new = Pages::parse("");
@@ -415,6 +482,15 @@ mod tests {
         assert_eq!(codes("Ctrl+Shift+M"), Some(vec![0x11, 0x10, 0x4D]));
         assert_eq!(codes("F24"), Some(vec![0x87]));
         assert_eq!(codes("Ctrl+Nothing"), None);
+    }
+
+    #[test]
+    fn every_key_has_its_own_name() {
+        let keys = keys();
+        for (i, (name, code)) in keys.iter().enumerate() {
+            assert!(!name.contains('+') && !HELD.iter().any(|(held, _)| held == name));
+            assert!(keys[..i].iter().all(|(n, c)| n != name && c != code), "{name}");
+        }
     }
 
     #[test]

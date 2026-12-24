@@ -1,5 +1,5 @@
 //! What a button on a device can change in this app itself.
-use crate::{engine::{Engine, LAPTOP, Result}, hotspot, place, soundtest, system};
+use crate::{engine::{Engine, LAPTOP, Result}, hotspot, mic, place, soundtest, system, timer};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Switch {
@@ -8,11 +8,15 @@ pub enum Switch {
     /// On is Away, off is Home.
     Place,
     Hotspot,
+    /// On is muted, for every program.
+    Microphone,
 }
 
 /// Each with the word it is saved as and its name.
-pub const ALL: [(Switch, &str, &str); 3] =
-    [(Switch::Sound, "sound", "Sound here"), (Switch::Place, "place", "Away"), (Switch::Hotspot, "hotspot", "Hotspot")];
+pub const ALL: [(Switch, &str, &str); 4] = [
+    (Switch::Sound, "sound", "Sound here"), (Switch::Place, "place", "Away"), (Switch::Hotspot, "hotspot", "Hotspot"),
+    (Switch::Microphone, "microphone", "Microphone"),
+];
 
 /// How everything is set now.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -21,14 +25,19 @@ pub struct Now {
     pub away: bool,
     /// The hotspot is switched on, and Windows really started it.
     pub hotspot: (bool, bool),
+    /// Whether the microphones are muted, if there are any and a button shows it.
+    pub mic: Option<bool>,
+    pub timers: Vec<timer::Shown>,
 }
 
 impl Now {
-    pub fn read() -> Self {
+    pub fn read(mic: bool) -> Self {
         Self {
             sound: system::setting("sound"),
             away: place::now() == 1,
             hotspot: (system::setting("hotspot") == "on", hotspot::shared()),
+            mic: if mic { mic::muted() } else { None },
+            timers: timer::now(),
         }
     }
 
@@ -41,6 +50,7 @@ impl Now {
             Switch::Place => (self.away, None),
             Switch::Hotspot if self.hotspot == (true, false) => (true, Some("Not on yet")),
             Switch::Hotspot => (self.hotspot.0, None),
+            Switch::Microphone => (self.mic == Some(true), if self.mic.is_none() { Some("No mic") } else { None }),
         }
     }
 }
@@ -63,6 +73,7 @@ pub fn flip(switch: Switch, device: &str) -> Result<()> {
             system::set_setting("hotspot", if on { "" } else { "on" });
             Ok(())
         }
+        Switch::Microphone => mic::mute(mic::muted() == Some(false)).map_err(|e| e.message()),
     }
 }
 
@@ -72,7 +83,7 @@ mod tests {
 
     #[test]
     fn a_switch_tells_whether_it_is_on() {
-        let now = Now { sound: "tablet".into(), away: false, hotspot: (true, false) };
+        let now = Now { sound: "tablet".into(), away: false, hotspot: (true, false), ..Default::default() };
         assert_eq!(now.of(Switch::Sound, "tablet", true), (true, None));
         assert_eq!(now.of(Switch::Sound, "phone", true), (false, None));
         assert!(now.of(Switch::Sound, "tablet", false).1.is_some());

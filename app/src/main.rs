@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod audio;
+mod backup;
 mod cursor;
 mod discord;
 mod display;
@@ -11,14 +12,17 @@ mod hotspot;
 mod install;
 mod look;
 mod media;
+mod mic;
 mod pages;
 mod paint;
 mod picture;
 mod place;
+mod record;
 mod soundtest;
 mod strip;
 mod switches;
 mod system;
+mod timer;
 mod tray;
 mod ui;
 mod update;

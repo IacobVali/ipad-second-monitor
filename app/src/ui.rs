@@ -1,5 +1,5 @@
 //! The window.
-use crate::{discord, editor::Editor, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, place, soundtest,
+use crate::{backup::{self, Import}, discord, editor::Editor, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, pages::Pages, place, soundtest,
     system, tray, update::{self, Update}};
 use eframe::egui::{self, RichText};
 use std::{
@@ -10,7 +10,8 @@ use std::{
 
 pub const TITLE: &str = "Second Screen";
 /// Each extra button's setting, name and explanation.
-const EXTRAS: [(&str, &str, &str); 3] = [
+const EXTRAS: [(&str, &str, &str); 4] = [
+    (extras::MICROPHONE, "Mute the microphone", "For every program at once."),
     (extras::DISCORD, "Discord mute and deafen", "Shown while Discord is open."),
     (extras::TEAMSPEAK, "TeamSpeak mute and deafen", "Shown while TeamSpeak 3 is open. Works while you're on a server."),
     (extras::LOCK, "Lock this PC", ""),
@@ -66,6 +67,12 @@ struct State {
     programs: Vec<String>,
     update: Option<Update>,
     updating: bool,
+    /// An opened setup file that waits for the user's yes.
+    import: Option<Arc<Import>>,
+    /// Counts the setups put in place, each of which changed what this window shows.
+    applied: u32,
+    /// Where the setup was saved.
+    kept: String,
     /// Waiting for the user's OK in Discord.
     asking_discord: bool,
     error: String,
@@ -86,6 +93,8 @@ enum Action {
     Tried { id: String, keep: Option<u32> },
     NoLimit(String),
     Place(usize),
+    /// Puts a setup file in place; a page goes to this device.
+    Import(Arc<Import>, String),
 }
 
 /// A running sound test.
@@ -124,6 +133,7 @@ fn act(action: Action) -> Result<()> {
         Action::Taps(id, off) => engine.save_taps(&id, off),
         Action::NoLimit(id) => engine.save_bitrate(&id, None),
         Action::Place(to) => place::go(to),
+        Action::Import(import, device) => backup::apply(&import, &device),
     }
 }
 
@@ -188,6 +198,12 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
                 state.lock().unwrap().updating = false;
                 result
             }
+            // And this.
+            Action::Import(import, device) => {
+                let result = backup::apply(&import, &device);
+                state.lock().unwrap().applied += 1;
+                result
+            }
             action => act(action),
         };
         state.lock().unwrap().error = result.err().unwrap_or_default();
@@ -219,7 +235,7 @@ struct App {
     autostart: bool,
     keep_focus: bool,
     /// The switches of `EXTRAS`.
-    extras: [bool; 3],
+    extras: [bool; 4],
     /// The Client ID and Secret being typed.
     discord: (String, String),
     want_hotspot: bool,
@@ -228,6 +244,8 @@ struct App {
     editor: Editor,
     /// The programs without a slider.
     hidden: Vec<String>,
+    /// The last of `State::applied` that this window took over.
+    applied: u32,
     /// Which of `STORES` shows its code.
     store: usize,
     /// The controls' settings being changed, by device.
@@ -757,6 +775,89 @@ impl App {
         });
     }
 
+    /// Runs something with a file window beside this one.
+    fn with_file(&self, ui: &egui::Ui, work: impl FnOnce(&[Device]) -> Result<Box<dyn FnOnce(&mut State)>> + Send + 'static) {
+        let (state, ctx) = (self.state.clone(), ui.ctx().clone());
+        std::thread::spawn(move || {
+            let devices = {
+                let mut s = state.lock().unwrap();
+                (s.error, s.kept) = Default::default();
+                s.devices.clone()
+            };
+            let result = work(&devices);
+            let mut s = state.lock().unwrap();
+            match result {
+                Ok(change) => change(&mut s),
+                Err(e) => s.error = e,
+            }
+            ctx.request_repaint();
+        });
+    }
+
+    fn setup(&mut self, ui: &mut egui::Ui, s: &State) {
+        look::section(ui, "Your setup");
+        look::card(ui, false, |ui| {
+            let (open, save) = look::row(ui, |ui| _ = ui.label("Pages, buttons and settings in one file"), |ui| {
+                (ui.button("Open a file").clicked(), ui.button("Save").clicked())
+            });
+            look::note(ui, "For another PC, or as a copy. A page from a friend opens here too. Discord's secret and your devices' pairing are never in the file.");
+            if !s.kept.is_empty() {
+                look::note(ui, format!("Saved: {}", s.kept));
+            }
+            if save {
+                self.with_file(ui, |devices| {
+                    let path = backup::save(&Pages::read(), Some(devices), "Second Screen setup.json")?.unwrap_or_default();
+                    Ok(Box::new(move |s| s.kept = path))
+                });
+            }
+            if open {
+                self.with_file(ui, |devices| {
+                    let import = backup::open(devices)?.map(Arc::new);
+                    Ok(Box::new(|s| s.import = import))
+                });
+            }
+        });
+    }
+
+    /// Shows what an opened file has, and asks.
+    fn import(&mut self, ui: &mut egui::Ui, s: &State, import: &Arc<Import>) {
+        look::title(ui, if import.whole { "Open this setup?" } else { "Add this page?" });
+        look::card(ui, false, |ui| {
+            ui.label("Its buttons can start programs on this PC. Only continue if you trust who made the file, and look at what they do:");
+            for (_, page) in import.pages.all() {
+                ui.add_space(6.0);
+                look::name(ui, &page.name);
+                if !page.programs.is_empty() {
+                    look::note(ui, format!("Shows with {}", page.programs.join(", ")));
+                }
+                for button in &page.buttons {
+                    let steps = button.steps.iter().map(|s| s.about()).collect::<Vec<_>>().join("\n");
+                    ui.label(&button.name);
+                    look::note(ui, steps);
+                }
+            }
+        });
+        // Each device may have its own pages: it goes to the one chosen on that screen, else to the first.
+        let own = Pages::read().own;
+        let device = s.devices.iter().find(|d| d.id == self.editor.device()).or(s.devices.first()).filter(|_| own);
+        look::card(ui, false, |ui| {
+            if import.whole {
+                ui.label("This replaces your pages, buttons and settings. Save your own setup first if you want to go back.");
+            } else if let Some(d) = device {
+                ui.label(format!("The page goes to {}. To choose another device, open Pages first.", d.name));
+            }
+            ui.horizontal(|ui| {
+                let yes = look::main_button(ui, if import.whole { "Replace my setup" } else { "Add the page" }).clicked();
+                if yes {
+                    self.send(Action::Import(import.clone(), device.map(|d| d.id.clone()).unwrap_or_default()));
+                }
+                if ui.button("Cancel").clicked() || yes {
+                    self.state.lock().unwrap().import = None;
+                }
+            });
+        });
+    }
+
     fn this_pc(&mut self, ui: &mut egui::Ui, s: &State) {
         look::section(ui, "This PC");
         look::card(ui, false, |ui| {
@@ -791,6 +892,10 @@ impl App {
     }
 }
 
+fn hidden() -> Vec<String> {
+    system::setting(media::HIDDEN).split('|').filter(|h| !h.is_empty()).map(Into::into).collect()
+}
+
 /// A picture of the kind of device its name suggests.
 fn picture(d: &Device) -> &'static str {
     if d.name.to_lowercase().contains("phone") { look::PHONE } else { look::TABLET }
@@ -815,6 +920,15 @@ impl eframe::App for App {
             self.sound = system::setting("sound");
             self.want_hotspot = system::setting("hotspot") == "on";
         }
+        if s.applied != self.applied {
+            self.applied = s.applied;
+            self.editor = Editor::new();
+            self.extras = EXTRAS.map(|(name, ..)| system::setting(name) == "on");
+            self.keep_focus = !system::setting("keep-taps-focus").is_empty();
+            self.hidden = hidden();
+            self.strips.clear();
+            self.taps.clear();
+        }
         let margin = egui::Margin { left: 20, right: 6, top: 16, bottom: 0 };
         let frame = egui::Frame::central_panel(ui.style()).inner_margin(margin);
         egui::CentralPanel::default().frame(frame).show(ui, |ui| {
@@ -831,6 +945,11 @@ impl eframe::App for App {
                 ui.spacing_mut().item_spacing.y = 10.0;
                 if !s.error.is_empty() {
                     look::card(ui, false, |ui| ui.colored_label(look::palette(ui).bad, &s.error));
+                }
+                if let Some(import) = &s.import {
+                    self.import(ui, &s, import);
+                    ui.add_space(16.0);
+                    return;
                 }
                 self.update(ui, &s);
                 if !s.checked {
@@ -871,6 +990,7 @@ impl eframe::App for App {
                     self.controls(ui);
                     self.extra_buttons(ui);
                     self.this_pc(ui, &s);
+                    self.setup(ui, &s);
                     let quit = look::row(ui, |ui| look::note(ui, format!("Version {}", update::VERSION)), |ui| {
                         let about = "Stops all screens. Closing the window keeps them running.";
                         ui.button(format!("{}  Quit", look::POWER)).on_hover_text(about).clicked()
@@ -924,7 +1044,8 @@ pub fn run() {
             want_hotspot: system::setting("hotspot") == "on",
             seen: (place::now(), system::setting("sound"), system::setting("hotspot")),
             editor: Editor::new(),
-            hidden: system::setting(media::HIDDEN).split('|').filter(|h| !h.is_empty()).map(Into::into).collect(),
+            hidden: hidden(),
+            applied: 0,
             store: 0,
             strips: HashMap::new(),
             taps: HashMap::new(),

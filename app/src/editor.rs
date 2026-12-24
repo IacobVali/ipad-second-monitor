@@ -1,9 +1,10 @@
 //! Where the user sets up the controls' pages.
 use crate::{
+    backup, front, look, picture,
     engine::Device,
-    front, look, picture,
     pages::{self, Button, COLORS, Does, GRID, HELD, Icon, LARGEST, MOST, Page, Pages, STEPS, SYMBOLS, WAIT},
-    switches,
+    record::Recorder,
+    switches, timer,
 };
 use eframe::egui::{self, accesskit::Role};
 use std::sync::{Arc, Mutex};
@@ -11,9 +12,10 @@ use std::sync::{Arc, Mutex};
 /// What is being added to a page or to a button.
 enum New {
     App { search: String },
-    Keys { name: String, held: [bool; 4], key: usize },
+    Keys { name: String, held: [bool; 4], key: usize, record: Option<Recorder> },
     Link { name: String, what: String },
     Switch,
+    Timer { name: String, minutes: u64 },
     /// A program that brings the page to the front.
     Program,
 }
@@ -55,6 +57,13 @@ fn field(ui: &mut egui::Ui, name: &str, text: &mut String, hint: &str) {
     });
 }
 
+/// A timer's minutes, to drag or to type.
+fn length(ui: &mut egui::Ui, minutes: &mut u64) {
+    let field = egui::DragValue::new(minutes).range(1..=timer::LONGEST).speed(0.2);
+    ui.add(field).widget_info(|| egui::WidgetInfo::labeled(Role::SpinButton, true, "Minutes"));
+    ui.label("minutes");
+}
+
 fn numbers(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, about: &str, most: usize, now: &mut usize) {
     let list = egui::ComboBox::from_id_salt(id).width(56.0).selected_text(now.to_string());
     list.show_ui(ui, |ui| {
@@ -78,6 +87,11 @@ impl Editor {
             pages, device: String::new(), open: None, adding: None, apps: Default::default(), programs: vec![],
             chosen: Default::default(), error: String::new(), keys: pages::keys(),
         }
+    }
+
+    /// Whose pages were open last.
+    pub fn device(&self) -> &str {
+        &self.device
     }
 
     pub fn title(&self) -> &'static str {
@@ -152,10 +166,22 @@ impl Editor {
         let (chosen, device, ctx) = (self.chosen.clone(), self.device.clone(), ctx.clone());
         std::thread::spawn(move || {
             let program = at.1.is_none();
-            let Some(path) = picture::choose(program) else { return };
+            let Some(path) = picture::choose(if program { picture::Files::Program } else { picture::Files::Picture }) else { return };
             let file = if program { Ok(crate::media::file(&path)) } else { picture::keep(&path) };
             *chosen.lock().unwrap() = Some((device, at, file));
             ctx.request_repaint();
+        });
+    }
+
+    /// Saves one page in a file, for a friend.
+    fn share(&mut self, ctx: &egui::Context, at: usize, page: &Page) {
+        self.error.clear();
+        let (chosen, device, page, ctx) = (self.chosen.clone(), self.device.clone(), page.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            if let Err(error) = backup::save(&Pages::only(&page), None, &format!("{}.json", page.name)) {
+                *chosen.lock().unwrap() = Some((device, (at, None), Err(error)));
+                ctx.request_repaint();
+            }
         });
     }
 
@@ -188,11 +214,17 @@ impl Editor {
 
     fn page(&mut self, ui: &mut egui::Ui, device: &str, at: usize, page: &Page) {
         let mut name = page.name.clone();
-        let remove = look::row(ui, |ui| {
+        let (remove, share) = look::row(ui, |ui| {
             let label = ui.label("Page");
             let field = egui::TextEdit::singleline(&mut name).char_limit(24).desired_width(200.0);
             ui.add(field.margin(egui::vec2(8.0, 6.0))).labelled_by(label.id);
-        }, |ui| symbol(ui, true, look::DELETE, format!("Remove the page {}", page.name)));
+        }, |ui| {
+            let remove = symbol(ui, true, look::DELETE, format!("Remove the page {}", page.name));
+            (remove, symbol(ui, true, look::SHARE, format!("Save the page {} in a file, for a friend", page.name)))
+        });
+        if share {
+            self.share(ui.ctx(), at, page);
+        }
         if remove {
             self.pages.edit(device).remove(at);
             self.adding = None;
@@ -306,7 +338,10 @@ impl Editor {
                 let about = self.about(step);
                 let (up, remove) = look::row(ui, |ui| {
                     ui.label(format!("{}.", n + 1));
-                    if let Does::Wait(seconds) = step {
+                    if let Does::Timer(minutes) = step {
+                        ui.label("Timer");
+                        length(ui, minutes);
+                    } else if let Does::Wait(seconds) = step {
                         let mut now = *seconds as usize;
                         ui.label("Wait");
                         numbers(ui, ("wait", n), "Seconds to wait", WAIT as usize, &mut now);
@@ -364,10 +399,7 @@ impl Editor {
                 let app = apps.iter().flat_map(|a| a.iter()).find(|a| a.steps.first() == Some(does));
                 app.map_or("Open an app".into(), |a| format!("Open {}", a.name))
             }
-            Does::Open(what) => format!("Open {what}"),
-            Does::Keys(keys) => format!("Press {keys}"),
-            Does::Wait(seconds) => format!("Wait {seconds} s"),
-            Does::Switch(switch) => switches::ALL.iter().find(|(s, ..)| s == switch).map_or("", |(.., name)| name).into(),
+            _ => does.about(),
         }
     }
 
@@ -376,9 +408,10 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             for (name, new) in [
                 ("App", New::App { search: String::new() }),
-                ("Shortcut", New::Keys { name: String::new(), held: [true, false, false, false], key: 0 }),
+                ("Shortcut", New::Keys { name: String::new(), held: [true, false, false, false], key: 0, record: None }),
                 ("Website or file", New::Link { name: String::new(), what: String::new() }),
                 ("Switch", New::Switch),
+                ("Timer", New::Timer { name: String::new(), minutes: 25 }),
             ] {
                 if ui.button(format!("{}  {name}", look::ADD)).clicked() {
                     self.adding = Some((at, new));
@@ -459,7 +492,27 @@ impl Editor {
                 }
                 close = ui.button("Done").clicked();
             }
-            New::Keys { name, held, key } => {
+            New::Keys { name, held, key, record } => {
+                if let Some(heard) = record.as_ref().and_then(Recorder::done) {
+                    *record = None;
+                    if let Some((with, code)) = heard {
+                        *held = with;
+                        *key = self.keys.iter().position(|(_, c)| *c == code).unwrap_or(*key);
+                    }
+                }
+                // The keyboard belongs to whatever the user goes to.
+                if !ui.input(|i| i.focused) {
+                    *record = None;
+                }
+                ui.horizontal(|ui| {
+                    if record.is_some() {
+                        ui.spinner();
+                        ui.label("Press the keys now. Esc stops.");
+                    } else if ui.button(format!("{}  Record", look::KEYBOARD)).clicked() {
+                        let ctx = ui.ctx().clone();
+                        *record = Recorder::start(move || ctx.request_repaint());
+                    }
+                });
                 ui.horizontal_wrapped(|ui| {
                     let line = egui::Stroke::new(1.0, look::palette(ui).quiet);
                     ui.visuals_mut().widgets.inactive.bg_stroke = line;
@@ -509,8 +562,23 @@ impl Editor {
                         }
                     }
                 });
-                look::note(ui, "Sound here plays the PC's sound on the device you tap, while it is open as a display. Away off means Home. A switch is blue while it's on.");
+                look::note(ui, "Sound here plays the PC's sound on the device you tap, while it is open as a display. Away off means Home. Microphone mutes it for every program. A switch is blue while it's on, a muted microphone red.");
                 close = made.is_some() || ui.button("Cancel").clicked();
+            }
+            New::Timer { name, minutes } => {
+                ui.horizontal(|ui| length(ui, minutes));
+                let usual = format!("{minutes} min");
+                if named {
+                    field(ui, "Name", name, &usual);
+                }
+                look::note(ui, "Counts down on the button, then rings where the PC's sound plays. Tap twice to stop it early.");
+                ui.horizontal(|ui| {
+                    if look::main_button(ui, "Add").clicked() {
+                        let name = if name.trim().is_empty() { usual } else { name.trim().into() };
+                        made = Some((name, Does::Timer(*minutes)));
+                    }
+                    close = made.is_some() || ui.button("Cancel").clicked();
+                });
             }
             New::Program => {}
         }
