@@ -1,5 +1,5 @@
 //! The window.
-use crate::{backup::{self, Import}, discord, editor::Editor, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, pages::Pages, place, soundtest,
+use crate::{backup::{self, Import}, deskview::{DeskView, Seen}, discord, display, editor::Editor, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, pages::Pages, place, soundtest,
     system, tray, update::{self, Update}};
 use eframe::egui::{self, RichText};
 use std::{
@@ -58,6 +58,8 @@ struct State {
     devices: Vec<Device>,
     requests: Vec<Request>,
     addresses: Vec<String>,
+    /// All monitors, on the PC and on the devices.
+    screens: Vec<Seen>,
     /// Mbps going to each device now.
     rates: HashMap<String, f64>,
     hotspot: bool,
@@ -148,6 +150,11 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
             let (devices, requests) = (engine.devices()?, engine.requests()?);
             // Addresses change when a hotspot or another Wi-Fi comes up.
             let addresses = engine.addresses()?;
+            let screens = display::screens(&devices).into_iter().map(|s| {
+                let scale = display::scale(&s.source);
+                (s, scale)
+            });
+            let screens = screens.collect();
             let (now, hotspot) = (Instant::now(), hotspot::is_on().unwrap_or(false));
             let mut s = state.lock().unwrap();
             for d in &devices {
@@ -156,7 +163,7 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
                     s.rates.insert(d.id.clone(), mbit / now.duration_since(at).as_secs_f64().max(0.1));
                 }
             }
-            (s.hotspot, s.saved) = (hotspot, saved);
+            (s.hotspot, s.saved, s.screens) = (hotspot, saved, screens);
             (s.devices, s.requests, s.addresses) = (devices, requests, addresses);
             Ok(())
         })();
@@ -164,7 +171,7 @@ fn work(state: &Mutex<State>, actions: &Receiver<Action>, ctx: &egui::Context) {
             let mut s = state.lock().unwrap();
             s.running = refresh.is_ok();
             if !s.running {
-                (s.devices, s.requests, s.addresses) = Default::default();
+                (s.devices, s.requests, s.addresses, s.screens) = Default::default();
             }
         }
         if !state.lock().unwrap().checked {
@@ -219,6 +226,8 @@ enum Page {
     Discord,
     /// The controls' own pages.
     Pages,
+    /// Where the screens stand.
+    Desk,
     /// Which programs get a slider.
     Sliders,
     /// One device's settings.
@@ -242,6 +251,7 @@ struct App {
     /// The saved settings this window last took over.
     seen: (usize, String, String),
     editor: Editor,
+    desk: DeskView,
     /// The programs without a slider.
     hidden: Vec<String>,
     /// The last of `State::applied` that this window took over.
@@ -464,6 +474,15 @@ impl App {
         }
     }
 
+    fn desk_line(&mut self, ui: &mut egui::Ui) {
+        look::section(ui, "Your desk");
+        look::card(ui, false, |ui| {
+            if line(ui, "Real sizes and places", "The mouse goes to each screen where it really stands.") {
+                self.page = Page::Desk;
+            }
+        });
+    }
+
     fn device_card(&mut self, ui: &mut egui::Ui, s: &State, d: &Device) {
         let p = look::palette(ui);
         let color = if d.connected { p.accent } else { p.quiet };
@@ -671,20 +690,6 @@ impl App {
         look::section(ui, "The controls");
         look::card(ui, false, |ui| {
             ui.spacing_mut().item_spacing.y = 14.0;
-            let line = |ui: &mut egui::Ui, text: &str, about: &str| {
-                let words = |ui: &mut egui::Ui| {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.label(text);
-                        look::note(ui, about);
-                    });
-                };
-                look::row(ui, words, |ui| {
-                    let button = ui.button("Change");
-                    button.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, format!("Change: {text}")));
-                    button.clicked()
-                })
-            };
             if line(ui, "Pages", "Your own buttons for apps, shortcuts, websites and more.") {
                 (self.editor, self.page) = (Editor::new(), Page::Pages);
             }
@@ -892,6 +897,22 @@ impl App {
     }
 }
 
+/// Something that has a screen of its own. True when it should open.
+fn line(ui: &mut egui::Ui, text: &str, about: &str) -> bool {
+    let words = |ui: &mut egui::Ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.label(text);
+            look::note(ui, about);
+        });
+    };
+    look::row(ui, words, |ui| {
+        let button = ui.button("Change");
+        button.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, format!("Change: {text}")));
+        button.clicked()
+    })
+}
+
 fn hidden() -> Vec<String> {
     system::setting(media::HIDDEN).split('|').filter(|h| !h.is_empty()).map(Into::into).collect()
 }
@@ -904,6 +925,7 @@ fn picture(d: &Device) -> &'static str {
 impl eframe::App for App {
     /// Closing the window ends a running test.
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.desk.undo();
         if let Some(end) = self.end_test(None) {
             let _ = act(end);
         }
@@ -939,6 +961,7 @@ impl eframe::App for App {
                 Page::Discord => "discord",
                 Page::Pages => self.editor.title(),
                 Page::Sliders => "sliders",
+                Page::Desk => "desk",
             }).show(ui, |ui| {
                 // Beside the scroll bar, and not wider than reads well.
                 ui.set_max_width((ui.available_width() - 14.0).min(760.0));
@@ -950,6 +973,9 @@ impl eframe::App for App {
                     self.import(ui, &s, import);
                     ui.add_space(16.0);
                     return;
+                }
+                if self.page != Page::Desk && self.desk.asks() {
+                    self.desk.undo();
                 }
                 self.update(ui, &s);
                 if !s.checked {
@@ -969,6 +995,10 @@ impl eframe::App for App {
                         (Page::Add, _) => self.add(ui, &s),
                         (Page::Discord, _) => self.set_up_discord(ui, &s),
                         (Page::Sliders, _) => self.sliders(ui, &s),
+                        (Page::Desk, _) => {
+                            self.back(ui, "Your desk");
+                            self.desk.ui(ui, &s.screens);
+                        }
                         (Page::Pages, _) => {
                             self.back(ui, self.editor.title());
                             self.editor.ui(ui, &s.devices);
@@ -978,6 +1008,7 @@ impl eframe::App for App {
                             self.page = Page::Main;
                             self.devices(ui, &s);
                             self.sound(ui, &s);
+                            self.desk_line(ui);
                         }
                     }
                 } else if s.checked && s.engine {
@@ -1044,6 +1075,7 @@ pub fn run() {
             want_hotspot: system::setting("hotspot") == "on",
             seen: (place::now(), system::setting("sound"), system::setting("hotspot")),
             editor: Editor::new(),
+            desk: DeskView::default(),
             hidden: hidden(),
             applied: 0,
             store: 0,

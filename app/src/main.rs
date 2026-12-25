@@ -2,6 +2,8 @@
 mod audio;
 mod backup;
 mod cursor;
+mod desk;
+mod deskview;
 mod discord;
 mod display;
 mod editor;

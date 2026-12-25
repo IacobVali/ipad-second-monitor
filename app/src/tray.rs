@@ -1,6 +1,6 @@
 //! The part that stays running: tray icon, engine, sound and cursor. The window is a separate
 //! process, so its memory is free while it is closed.
-use crate::{audio, cursor, display, hotspot, engine::{self, Engine}, mic, place, strip, system, ui};
+use crate::{audio, cursor, desk::{self, Desk}, display, hotspot, engine::{self, Engine}, mic, place, strip, system, ui};
 use std::{
     process::{Child, Command},
     sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
@@ -59,12 +59,16 @@ fn worker() {
                 Ok(devices) => {
                     CONNECTED.store(devices.iter().any(|d| d.connected), Relaxed);
                     let _ = engine.route_sound(&devices);
+                    let follow = system::setting(desk::ON) == "on";
+                    let screens = if follow { display::screens(&devices) } else { vec![] };
+                    cursor::set_desk(Desk::new(&screens, &desk::places(&screens)));
                     guard.check(devices.iter().filter(|d| d.is_screen()).map(|d| d.id.clone()).collect());
                 }
                 // Stopped or being replaced: start and set it up again.
                 Err(_) => {
                     configured = false;
                     CONNECTED.store(false, Relaxed);
+                    cursor::set_desk(None);
                     let _ = audio::use_cable(false);
                 }
             }

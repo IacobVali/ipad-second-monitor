@@ -22,7 +22,7 @@ pub struct Palette {
     back: Color32,
     card: Color32,
     line: Color32,
-    button: Color32,
+    pub button: Color32,
     hover: Color32,
     pub text: Color32,
     pub quiet: Color32,

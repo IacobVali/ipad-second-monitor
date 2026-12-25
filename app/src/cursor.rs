@@ -4,12 +4,13 @@
 //! don't know touch, Windows makes it "jump the mouse here, press, release". A low-level hook keeps
 //! those events from the mouse and posts them to the program itself. Where that can't work, and for
 //! a trackpad or mouse on the device, it returns the cursor from the jump.
+use crate::desk::Desk;
 use std::{
     sync::{Mutex, MutexGuard, PoisonError, mpsc},
     time::{Duration, Instant},
 };
 use windows::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::Gdi::ScreenToClient,
     System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL},
     UI::{
@@ -287,6 +288,39 @@ fn post(message: u32, info: &MSLLHOOKSTRUCT) -> bool {
     true
 }
 
+/// The desk that the user's own mouse follows; none leaves it to Windows.
+static DESK: Mutex<Option<Desk>> = Mutex::new(None);
+
+pub fn set_desk(desk: Option<Desk>) {
+    let mut now = lock(&DESK);
+    // The same one knows the mouse's exact place.
+    if !matches!((&*now, &desk), (Some(a), Some(b)) if a.same(b)) {
+        *now = desk;
+    }
+}
+
+/// Where the user's mouse goes instead of `to`.
+fn follow(to: Pos) -> Option<Pos> {
+    let mut desk = lock(&DESK);
+    let desk = desk.as_mut()?;
+    let (mut from, mut held) = (POINT::default(), RECT::default());
+    let bounds = desk.bounds();
+    unsafe {
+        // Screens came or went a moment ago.
+        let all = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN];
+        if all.map(|m| GetSystemMetrics(m)) != bounds {
+            return None;
+        }
+        GetCursorPos(&mut from).ok()?;
+        GetClipCursor(&mut held).ok()?;
+    }
+    // A game holds the mouse in its window.
+    if held.right - held.left < bounds[2] || held.bottom - held.top < bounds[3] {
+        return None;
+    }
+    desk.follow((from.x, from.y), to).filter(|place| *place != to)
+}
+
 /// Where the finger is.
 static PLACE: Mutex<Option<Pos>> = Mutex::new(None);
 
@@ -314,11 +348,18 @@ unsafe extern "system" fn hook(code: i32, message: WPARAM, data: LPARAM) -> LRES
             if by == By::Finger && post(message.0 as u32, info) {
                 return LRESULT(1);
             }
+            let at = (info.pt.x, info.pt.y);
+            let elsewhere = if by == By::User && event == Event::Move { follow(at) } else { None };
             let mut t = lock(&TRACKER);
-            t.event(event, (info.pt.x, info.pt.y), by, Instant::now());
+            t.event(event, elsewhere.unwrap_or(at), by, Instant::now());
             // The hook runs before the click reaches any window.
             if t.origin.is_some() && t.focus.is_none() && by == By::Device {
                 t.focus = Some(unsafe { GetForegroundWindow() }.0 as isize);
+            }
+            drop(t);
+            if let Some((x, y)) = elsewhere {
+                let _ = unsafe { SetCursorPos(x, y) };
+                return LRESULT(1);
             }
         }
     }

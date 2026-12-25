@@ -56,6 +56,21 @@ pub struct Device {
 }
 
 impl Device {
+    /// The pixels of its whole screen, and where the Windows monitor begins on it.
+    pub fn glass(&self) -> ((f64, f64), (f64, f64)) {
+        let monitor = (f64::from(self.monitor.0), f64::from(self.monitor.1));
+        let mut sides = self.stream.split(" at ").next().unwrap_or_default().split(" × ").map(|n| n.parse::<f64>().ok());
+        let (Some(Some(w)), Some(Some(h))) = (sides.next(), sides.next()) else { return (monitor, (0.0, 0.0)) };
+        // The controls are beside it at one edge, so only one side is shorter.
+        let glass = (w.max(monitor.0), h.max(monitor.1));
+        let inset = match self.strip.edge {
+            "top" => (0.0, glass.1 - monitor.1),
+            "left" => (glass.0 - monitor.0, 0.0),
+            _ => (0.0, 0.0),
+        };
+        (glass, inset)
+    }
+
     /// Whether it is an extra screen now. One with only the controls changes nothing on the PC.
     pub fn is_screen(&self) -> bool {
         self.connected && ![(0, 0), NO_MONITOR].contains(&self.monitor)
@@ -393,6 +408,12 @@ mod tests {
             {"uuid": "3", "width": 2556, "height": 1179, "fps": 60, "display_width": 800, "display_height": 600},
         ]});
         let devices = parse_devices(&clients, &sessions);
+        // Its controls are 200 pixels high, at the bottom until the user moves them.
+        assert_eq!(devices[0].glass(), ((2360.0, 1640.0), (0.0, 0.0)));
+        let mut top = devices[0].clone();
+        top.strip.edge = "top";
+        assert_eq!(top.glass(), ((2360.0, 1640.0), (0.0, 200.0)));
+        assert_eq!(devices[1].glass(), ((0.0, 0.0), (0.0, 0.0)));
         assert_eq!(devices[0].stream, "2360 × 1640 at 60 Hz");
         assert_eq!((devices[0].limit, devices[0].sent), (10, 5));
         assert_eq!([9004, 10988].map(whole_bitrate), [12, 15]);
