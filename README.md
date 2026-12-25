@@ -1,9 +1,11 @@
 # Second Screen
 
 Use tablets and phones as extra Windows monitors, several at once, each at its own full resolution, with the PC's
-sound on the device you pick. Free and open source.
+sound on the device you pick. Free and open source. See it on the [web page](https://second-screen.iacobvali.workers.dev).
 
 - **A monitor per device.** It appears when the device connects and disappears when it disconnects.
+- **Screens in their real size.** Tell the app how big each screen is and where it stands, and the mouse goes to it only where
+  it really is, at the same speed on every screen. It can also make the text about as big on all of them.
 - **Sound where you want it.** This PC, the tablet or the phone (and the headphones paired with it). Switch any time.
 - **Music and volume controls.** Album cover, previous / play / next, and a volume slider for each program and the PC, on
   their own or beside the monitor. Tap a slider's icon to mute it.
@@ -54,6 +56,19 @@ Click **Add a device** in the app. It shows a code: point the device's camera at
 
 The **…** button on a device's card sets the controls' size and place, and can hide them until you tap that
 edge. Changes apply the next time you open the screen.
+
+### Your desk
+
+Windows places screens by their pixels, so it thinks an 11 inch tablet is nearly as big as a large monitor. **Your desk** in the
+app uses inches instead. Connect the device as a display first, then:
+
+1. Check the size of each screen under **Real sizes**, from corner to corner without the frame.
+2. Drag each screen to where it stands on your desk.
+3. Turn on **The mouse follows your desk**. It is off until you do. Where no screen stands, the mouse stops at the edge.
+4. Under **Text size**, click **Try** to see the recommended size. It goes back by itself after 15 seconds unless you keep it.
+
+Games that hold the mouse and programs running as administrator keep Windows' own rules. Windows' own settings still show the
+screens by pixels. The app treats every screen as flat and upright.
 
 ### Pages and sliders
 
