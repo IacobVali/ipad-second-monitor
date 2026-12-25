@@ -50,6 +50,13 @@ struct Places {
 impl Places {
     fn new(width: f32, height: f32, full: bool, volumes: usize, extras: usize, scroll: f32) -> Self {
         let columns = extras.div_ceil(2) as f32;
+        // Everything in a strip grows with its height; in a high one that would not fit beside each other.
+        let fitting = width / (6.2 + 0.44 * columns);
+        if !full && height > fitting {
+            let mut places = Self::new(width, fitting, full, volumes, extras, scroll);
+            places.shift(0.0, (height - fitting) / 2.0);
+            return places;
+        }
         // A program's two buttons above each other.
         let grid = |x: f32, y: f32, size: f32| -> Vec<Rect> {
             (0..extras).map(|i| Rect::new(x + (i / 2) as f32 * size, y + (i % 2) as f32 * size, size, size)).collect()
@@ -164,7 +171,7 @@ impl Places {
     fn tabs(width: f32, height: f32, full: bool, count: usize, dots: bool) -> (Vec<Rect>, Rect) {
         let side = full && height > width * 3.0;
         let (columns, w, h) = match (full, side, dots) {
-            (false, _, false) => (count.div_ceil(2), height * 0.9, height / 2.0),
+            (false, _, false) => (count.div_ceil(2), (height * 0.9).min(width * 0.3 / count.div_ceil(2) as f32), height / 2.0),
             (false, _, true) => (1, height * 0.2, height / count as f32),
             (true, true, false) => (2, width / 2.0, width * 0.28),
             (true, true, true) => (count, width / count as f32, width * 0.14),
@@ -199,7 +206,7 @@ impl Places {
             )
         } else {
             let icon = (cell.h * 0.36).min(cell.w * 0.2);
-            let (x, middle) = (cell.x + cell.h * 0.18, cell.h / 2.0);
+            let (x, middle) = (cell.x + cell.h * 0.18, cell.y + cell.h / 2.0);
             let (start, end) = (x + icon * 1.45, cell.right() - icon * 1.35);
             (
                 Rect::new(x, middle - icon / 2.0, icon, icon),
@@ -856,11 +863,13 @@ mod tests {
     #[test]
     fn extra_buttons_have_their_own_place() {
         for (width, height, full) in
-            [(2360.0, 200.0, false), (1640.0, 192.0, false), (2360.0, 1640.0, true), (1178.0, 2556.0, true), (2556.0, 1178.0, true), (288.0, 1640.0, true)]
+            [(2360.0, 200.0, false), (1640.0, 192.0, false), (2360.0, 504.0, false), (2360.0, 584.0, false), (1640.0, 840.0, false), (2360.0, 1640.0, true), (1178.0, 2556.0, true), (2556.0, 1178.0, true), (288.0, 1640.0, true)]
         {
             for count in 1..=6 {
                 let places = Places::new(width, height, full, 3, count, 0.0);
                 assert_eq!(places.extras.len(), count);
+                let pc = places.cells[2];
+                assert!(places.window.w > 0.0 && places.parts(pc).1.w > 0.0 && pc.right() <= width, "{width}x{height}: no room for sliders");
                 let others = places.buttons.iter().chain(&places.cells).chain([&places.cover]);
                 let all: Vec<_> = places.extras.iter().chain(others).collect();
                 for (i, a) in places.extras.iter().enumerate() {
@@ -879,7 +888,7 @@ mod tests {
     #[test]
     fn own_pages_open_by_a_tap_or_a_swipe() {
         for (width, height, all) in
-            [(2360, 200, false), (1640, 130, false), (2360, 1640, true), (1178, 2556, true), (2556, 1178, true), (288, 1640, false)]
+            [(2360, 200, false), (1640, 130, false), (2360, 504, false), (1640, 840, false), (2360, 1640, true), (1178, 2556, true), (2556, 1178, true), (288, 1640, false)]
         {
             for tabs in [true, false] {
                 let mut strips = Strips { volumes: media::examples(), pages: Some(pages::examples(tabs)), ..Default::default() };
@@ -1021,7 +1030,7 @@ mod tests {
         timer::start(&Own::new("Tea", Does::Timer(4)), 4);
         let mut painter = Painter::new().unwrap();
         for (name, width, height, all) in
-            [("strip", 2360, 200, false), ("side", 288, 1640, false), ("pad", 2360, 1640, true), ("phone", 2556, 1178, true), ("upright", 1640, 2360, true)]
+            [("strip", 2360, 200, false), ("medium", 2360, 288, false), ("large", 2360, 504, false), ("high", 1640, 840, false), ("side", 288, 1640, false), ("pad", 2360, 1640, true), ("phone", 2556, 1178, true), ("upright", 1640, 2360, true)]
         {
             let screen = Screen { id: String::new(), width, height, all, hide: false };
             for (page, tabs) in [(0, true), (1, true), (2, false)] {
