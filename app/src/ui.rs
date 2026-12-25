@@ -1,5 +1,5 @@
 //! The window.
-use crate::{backup::{self, Import}, deskview::{DeskView, Seen}, discord, display, editor::Editor, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, pages::Pages, place, soundtest,
+use crate::{backup::{self, Import}, desk, deskview::{DeskView, Seen}, discord, display, editor::Editor, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, pages::Pages, place, soundtest,
     system, tray, update::{self, Update}};
 use eframe::egui::{self, RichText};
 use std::{
@@ -477,7 +477,9 @@ impl App {
     fn desk_line(&mut self, ui: &mut egui::Ui) {
         look::section(ui, "Your desk");
         look::card(ui, false, |ui| {
-            if line(ui, "Real sizes and places", "The mouse goes to each screen where it really stands.") {
+            let on = system::setting(desk::ON) == "on";
+            let about = if on { "On: the mouse goes to each screen where it really stands." } else { "Off: the mouse goes by Windows' own picture." };
+            if line(ui, "The mouse follows your desk", about) {
                 self.page = Page::Desk;
             }
         });

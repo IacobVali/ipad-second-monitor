@@ -35,18 +35,6 @@ impl DeskView {
             return;
         }
         look::card(ui, false, |ui| {
-            look::note(ui, "Drag each screen to where it stands, or click it and use the arrow keys.");
-            self.draw(ui, &screens);
-        });
-        look::section(ui, "Real sizes");
-        look::card(ui, false, |ui| {
-            for s in &screens {
-                size(ui, s);
-            }
-            look::note(ui, "From corner to corner, without the frame.");
-        });
-        look::section(ui, "The mouse");
-        look::card(ui, false, |ui| {
             let known = screens.iter().all(|s| s.inches().is_some());
             let mut on = system::setting(desk::ON) == "on";
             let about = "It goes to a screen only where that one stands, and moves equally fast on all of them.";
@@ -56,13 +44,24 @@ impl DeskView {
                 }
             });
             if !known {
-                look::note(ui, "First give the size of each screen above.");
+                look::note(ui, "First give the size of each screen below.");
             } else if Desk::new(&screens, &desk::places(&screens)).is_none() {
                 let text = "Off for now: a screen stands where the mouse can't reach it. Move it beside, above or below another one.";
                 ui.colored_label(look::palette(ui).bad, text);
             } else {
                 look::note(ui, "Games that hold the mouse, and programs running as administrator, keep Windows' own rules.");
             }
+        });
+        look::card(ui, false, |ui| {
+            look::note(ui, "Drag each screen to where it stands, or click it and use the arrow keys.");
+            self.draw(ui, &screens);
+        });
+        look::section(ui, "Real sizes");
+        look::card(ui, false, |ui| {
+            for s in &screens {
+                size(ui, s);
+            }
+            look::note(ui, "From corner to corner, without the frame.");
         });
         self.text(ui, seen);
     }
