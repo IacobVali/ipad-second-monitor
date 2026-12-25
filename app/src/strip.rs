@@ -149,9 +149,12 @@ impl Places {
 
     /// The same page in a strip beside a monitor: one row, or two columns.
     fn row(width: f32, height: f32, full: bool, count: usize, scroll: f32) -> Self {
-        let (w, h) = if full { (width * 0.48, width * 0.48) } else { (height * 1.15, height) };
-        let rows = (height / h).floor().max(1.0) as usize;
-        let fits = (width / w).floor().max(1.0) as usize;
+        // In a high strip as big as all of them fit without scrolling, but never tiny.
+        let all = |rows: usize| (height / rows as f32).min(width / (count.div_ceil(rows).max(1) as f32 * 1.15));
+        let low = (1..=3).map(all).fold(width * 0.16, f32::max).min(height);
+        let (w, h) = if full { (width * 0.48, width * 0.48) } else { (low * 1.15, low) };
+        let rows = (height / h + 0.01).floor().max(1.0) as usize;
+        let fits = (width / w + 0.01).floor().max(1.0) as usize;
         let columns = count.div_ceil(rows).max(count.min(fits)).max(1);
         let size = (columns.min(fits) as f32 * w, count.div_ceil(columns) as f32 * h);
         let window = Rect::new((width - size.0) / 2.0, (height - size.1) / 2.0, size.0, size.1);
@@ -171,7 +174,10 @@ impl Places {
     fn tabs(width: f32, height: f32, full: bool, count: usize, dots: bool) -> (Vec<Rect>, Rect) {
         let side = full && height > width * 3.0;
         let (columns, w, h) = match (full, side, dots) {
-            (false, _, false) => (count.div_ceil(2), (height * 0.9).min(width * 0.3 / count.div_ceil(2) as f32), height / 2.0),
+            (false, _, false) => {
+                let w = (height * 0.9).min(width * 0.3 / count.div_ceil(2) as f32);
+                (count.div_ceil(2), w, w / 1.8)
+            }
             (false, _, true) => (1, height * 0.2, height / count as f32),
             (true, true, false) => (2, width / 2.0, width * 0.28),
             (true, true, true) => (count, width / count as f32, width * 0.14),
@@ -180,7 +186,8 @@ impl Places {
         };
         let (wide, high) = (columns as f32 * w, count.div_ceil(columns) as f32 * h);
         let left = if full { (width - wide) / 2.0 } else { 0.0 };
-        let tabs = (0..count).map(|i| Rect::new(left + (i % columns) as f32 * w, (i / columns) as f32 * h, w, h)).collect();
+        let top = if full { 0.0 } else { (height - high) / 2.0 };
+        let tabs = (0..count).map(|i| Rect::new(left + (i % columns) as f32 * w, top + (i / columns) as f32 * h, w, h)).collect();
         let rest = if full { Rect::new(0.0, high, width, height - high) } else { Rect::new(wide, 0.0, width - wide, height) };
         (tabs, rest)
     }
