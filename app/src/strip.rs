@@ -153,8 +153,8 @@ impl Places {
         let all = |rows: usize| (height / rows as f32).min(width / (count.div_ceil(rows).max(1) as f32 * 1.15));
         let low = (1..=3).map(all).fold(width * 0.16, f32::max).min(height);
         let (w, h) = if full { (width * 0.48, width * 0.48) } else { (low * 1.15, low) };
-        let rows = (height / h + 0.01).floor().max(1.0) as usize;
-        let fits = (width / w + 0.01).floor().max(1.0) as usize;
+        let rows = (height / h + 0.001).floor().max(1.0) as usize;
+        let fits = (width / w + 0.001).floor().max(1.0) as usize;
         let columns = count.div_ceil(rows).max(count.min(fits)).max(1);
         let size = (columns.min(fits) as f32 * w, count.div_ceil(columns) as f32 * h);
         let window = Rect::new((width - size.0) / 2.0, (height - size.1) / 2.0, size.0, size.1);
@@ -895,7 +895,7 @@ mod tests {
     #[test]
     fn own_pages_open_by_a_tap_or_a_swipe() {
         for (width, height, all) in
-            [(2360, 200, false), (1640, 130, false), (2360, 504, false), (1640, 840, false), (2360, 1640, true), (1178, 2556, true), (2556, 1178, true), (288, 1640, false)]
+            [(2360, 200, false), (1640, 130, false), (2360, 504, false), (1640, 400, false), (1640, 840, false), (2360, 1640, true), (1178, 2556, true), (2556, 1178, true), (288, 1640, false)]
         {
             for tabs in [true, false] {
                 let mut strips = Strips { volumes: media::examples(), pages: Some(pages::examples(tabs)), ..Default::default() };
@@ -913,7 +913,11 @@ mod tests {
                 // The page buttons cover nothing, and the music stays on the screen.
                 let music = places(&strips);
                 assert_eq!(music.tabs.len(), 3);
-                for r in music.cells.iter().chain(&music.buttons).chain([&music.cover]) {
+                // Programs past the window's edge wait for a swipe.
+                let (pc, programs) = music.cells.split_last().unwrap();
+                let shown = programs.iter().filter(|r| r.right() <= music.window.right() + 0.1);
+                assert!(shown.clone().count() > 0);
+                for r in shown.chain([pc, &music.cover]).chain(&music.buttons) {
                     assert!(r.right() <= width as f32 + 0.1 && r.bottom() <= height as f32 + 0.1);
                     for tab in &music.tabs {
                         assert!(tab.right() <= r.x + 0.1 || tab.bottom() <= r.y + 0.1, "{width}x{height}: a page button covers something");
