@@ -1,6 +1,6 @@
 //! Where the user sets up the controls' pages.
 use crate::{
-    backup, front, look, picture,
+    backup, front, look, obs::{self, Obs}, picture,
     engine::Device,
     pages::{self, Button, COLORS, Does, GRID, HELD, Icon, LARGEST, MOST, Page, Pages, STEPS, SYMBOLS, WAIT},
     record::Recorder,
@@ -15,6 +15,7 @@ enum New {
     Keys { name: String, held: [bool; 4], key: usize, record: Option<Recorder> },
     Link { name: String, what: String },
     Switch,
+    Obs,
     Timer { name: String, minutes: u64 },
     /// A program that brings the page to the front.
     Program,
@@ -465,7 +466,11 @@ impl Editor {
                 ("Website or file", New::Link { name: String::new(), what: String::new() }),
                 ("Switch", New::Switch),
                 ("Timer", New::Timer { name: String::new(), minutes: 25 }),
+                ("OBS", New::Obs),
             ] {
+                if matches!(new, New::Obs) && !obs::connected() {
+                    continue;
+                }
                 if ui.button(format!("{}  {name}", look::ADD)).clicked() {
                     self.adding = Some((at, new));
                     self.read_apps(ui.ctx());
@@ -616,6 +621,32 @@ impl Editor {
                     }
                 });
                 look::note(ui, "Sound here plays the PC's sound on the device you tap, while it is open as a display. Away off means Home. Microphone mutes it for every program. Window here sends the window you're using to the device, and back with a second tap. Next speaker changes where the PC's own sound plays. A switch is blue while it's on, a muted microphone red.");
+                close = made.is_some() || ui.button("Cancel").clicked();
+            }
+            New::Obs => {
+                let scenes = obs::now().map(|s| s.scenes);
+                ui.horizontal_wrapped(|ui| {
+                    for (what, _, name) in obs::ALL {
+                        if ui.button(name).clicked() {
+                            made = Some((name.into(), Does::Obs(what)));
+                        }
+                    }
+                });
+                if let Some(scenes) = &scenes {
+                    ui.label("Scenes");
+                    ui.horizontal_wrapped(|ui| {
+                        for scene in scenes {
+                            if ui.button(scene).clicked() {
+                                made = Some((scene.clone(), Does::Obs(Obs::Scene(scene.clone()))));
+                            }
+                        }
+                    });
+                } else {
+                    look::note(ui, "Open OBS to see its scenes here.");
+                }
+                // OBS can open or change its scenes meanwhile.
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+                look::note(ui, "Red while recording or streaming, blue for the scene that shows. Stream needs a second tap to start and to stop.");
                 close = made.is_some() || ui.button("Cancel").clicked();
             }
             New::Timer { name, minutes } => {

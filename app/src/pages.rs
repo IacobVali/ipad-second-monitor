@@ -1,5 +1,5 @@
 //! The controls' own pages: buttons that open something or press keys, as the user set them up.
-use crate::{cursor, picture, switches::{self, Switch}, system, timer};
+use crate::{cursor, obs::{self, Obs}, picture, status, switches::{self, Switch}, system, timer};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Mutex, thread::sleep, time::Duration};
 use windows::{
@@ -59,6 +59,7 @@ pub enum Does {
     /// Seconds, so that a program can open before the next step.
     Wait(u64),
     Switch(Switch),
+    Obs(Obs),
     /// Minutes, counted down on the button.
     Timer(u64),
 }
@@ -71,6 +72,7 @@ impl Does {
             Self::Keys(keys) => format!("Press {keys}"),
             Self::Wait(seconds) => format!("Wait {seconds} s"),
             Self::Timer(minutes) => format!("Timer {minutes} min"),
+            Self::Obs(what) => what.about(),
             Self::Switch(switch) => switches::ALL.iter().find(|(s, ..)| s == switch).map_or("", |(.., name)| name).into(),
         }
     }
@@ -115,9 +117,9 @@ impl Button {
         self.steps.contains(&Does::Switch(switch))
     }
 
-    /// It can disconnect the device it is on, so it wants a second tap.
+    /// It can disconnect the device it is on, or starts or ends a stream, so it wants a second tap.
     pub fn asks(&self) -> bool {
-        self.uses(Switch::Hotspot) || self.uses(Switch::Place)
+        self.uses(Switch::Hotspot) || self.uses(Switch::Place) || self.steps.contains(&Does::Obs(Obs::Stream))
     }
 }
 
@@ -139,13 +141,15 @@ pub struct Pages {
     pub swipe: bool,
     /// Each device has its own pages.
     pub own: bool,
+    /// The PC's status comes after the last page. Saved on its own.
+    pub status: bool,
     /// By device; the ones for all devices are under "".
     lists: BTreeMap<String, Vec<Page>>,
 }
 
 impl Pages {
     pub fn read() -> Self {
-        Self::parse(&system::setting(SETTING))
+        Self { status: system::setting(status::ON) == "on", ..Self::parse(&system::setting(SETTING)) }
     }
 
     pub fn save(&self) {
@@ -164,6 +168,10 @@ impl Pages {
                 Some(Does::Timer(minutes.clamp(1, timer::LONGEST)))
             } else if let Some(name) = s["switch"].as_str() {
                 switches::ALL.iter().find(|(_, saved, _)| *saved == name).map(|(switch, ..)| Does::Switch(*switch))
+            } else if let Some(name) = s["obs"].as_str() {
+                obs::ALL.iter().find(|(_, saved, _)| *saved == name).map(|(what, ..)| Does::Obs(what.clone()))
+            } else if let Some(name) = s["scene"].as_str() {
+                Some(Does::Obs(Obs::Scene(name.into())))
             } else {
                 s["open"].as_str().map(|what| Does::Open(what.into()))
             }
@@ -191,6 +199,7 @@ impl Pages {
             tabs: all["tabs"] != false || all["swipe"] == false,
             swipe: all["swipe"] != false,
             own: all["own"] == true,
+            status: false,
             lists: all["lists"].as_object().into_iter().flatten().map(|(id, l)| (id.clone(), list(l))).collect(),
         }
     }
@@ -200,6 +209,8 @@ impl Pages {
             Does::Open(what) => json!({"open": what}),
             Does::Keys(keys) => json!({"keys": keys}),
             Does::Wait(seconds) => json!({"wait": seconds}),
+            Does::Obs(Obs::Scene(name)) => json!({"scene": name}),
+            Does::Obs(what) => json!({"obs": obs::ALL.iter().find(|(o, ..)| o == what).map(|(_, name, _)| name)}),
             Does::Timer(minutes) => json!({"timer": minutes}),
             Does::Switch(switch) => json!({"switch": switches::ALL.iter().find(|(s, ..)| s == switch).map(|(_, name, _)| name)}),
         };
@@ -222,6 +233,15 @@ impl Pages {
         own.or(self.lists.get("")).map_or(&[], |l| l)
     }
 
+    /// The last page's number on a device; the music is 0.
+    pub fn last(&self, device: &str) -> usize {
+        self.of(device).len() + usize::from(self.status)
+    }
+
+    pub fn is_status(&self, page: usize, device: &str) -> bool {
+        self.status && page == self.last(device)
+    }
+
     /// Whether any page belongs to a program.
     pub fn follow(&self) -> bool {
         self.lists.values().flatten().any(|p| !p.programs.is_empty())
@@ -237,6 +257,10 @@ impl Pages {
 
     pub fn uses(&self, switch: Switch) -> bool {
         self.buttons().any(|b| b.uses(switch))
+    }
+
+    pub fn uses_obs(&self) -> bool {
+        self.buttons().flat_map(|b| &b.steps).any(|s| matches!(s, Does::Obs(_)))
     }
 
     pub fn pictures(&self) -> Vec<String> {
@@ -302,6 +326,7 @@ pub fn press(button: &Button, device: &str) {
                 Does::Keys(keys) => press_keys(&codes(keys).unwrap_or_default()),
                 Does::Wait(seconds) => sleep(Duration::from_secs(*seconds)),
                 Does::Switch(switch) => _ = switches::flip(*switch, &device),
+                Does::Obs(what) => _ = obs::press(what),
                 Does::Timer(minutes) => timer::start(&button, *minutes),
             }
         }
@@ -425,12 +450,14 @@ pub fn examples(tabs: bool) -> Pages {
     ];
     let mut many = vec![switch("Sound here", Switch::Sound), switch("Away", Switch::Place), switch("Hotspot", Switch::Hotspot)];
     many.extend([switch("Microphone", Switch::Microphone), Button::new("Tea", Does::Timer(4))]);
-    many.extend((5..40).map(|i| Button { color: i % 8, ..keys(&format!("Key {i}"), "F13") }));
+    many.extend([Obs::Record, Obs::Scene("Game".into())].map(|o| Button::new(&o.about(), Does::Obs(o))));
+    many.extend((7..40).map(|i| Button { color: i % 8, ..keys(&format!("Key {i}"), "F13") }));
     let page = |name: &str, grid, buttons| Page { name: name.into(), grid, buttons, programs: vec![] };
     Pages {
         tabs,
         swipe: true,
         own: false,
+        status: true,
         lists: [(String::new(), vec![page("Games", [3, 2], games), page("Work", GRID, many)])].into(),
     }
 }

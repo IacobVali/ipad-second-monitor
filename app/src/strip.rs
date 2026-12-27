@@ -9,7 +9,7 @@ use crate::{
     paint::{self, BACK, BLUE, DIM, GREY, Painter, Rect, WHITE},
     picture,
     switches::{Now, Switch},
-    extras, mic, system, timer,
+    extras, mic, obs::{self, Obs}, status::{Load, Meter, SECONDS}, system, timer,
 };
 use std::{collections::HashMap, time::{Duration, Instant}};
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
@@ -312,6 +312,8 @@ pub struct Strips {
     front: String,
     seen: String,
     read: Option<Instant>,
+    /// Only while a device shows the PC's status.
+    meter: Option<Meter>,
     painter: Option<Painter>,
 }
 
@@ -357,17 +359,22 @@ impl Strips {
                 continue;
             }
             let pages = self.pages.get_or_insert_with(Pages::read);
+            view.page = view.page.min(pages.last(&view.screen.id));
             view.follow(pages.of(&view.screen.id), &self.front);
             self.now.timers = timer::now();
+            let mut now = self.now.clone();
+            if !pages.is_status(view.page, &view.screen.id) {
+                now.load = Load::default();
+            }
             let shows = (
-                self.track.clone(), self.volumes.clone(), self.extras.shown.clone(), pages.clone(), self.now.clone(),
+                self.track.clone(), self.volumes.clone(), self.extras.shown.clone(), pages.clone(), now.clone(),
                 (view.page, view.pressed(), view.saying(), view.scroll),
             );
             if view.shows.as_ref() == Some(&shows) && !view.sent.is_empty() {
                 continue;
             }
             let started = Instant::now();
-            let picture = view.draw(painter, &self.track, &self.volumes, &self.extras.shown, pages, &self.now).map_err(|e| e.message())?;
+            let picture = view.draw(painter, &self.track, &self.volumes, &self.extras.shown, pages, &now).map_err(|e| e.message())?;
             // A failed send is drawn again in full.
             let before = std::mem::take(&mut view.sent);
             if let Some((first, rows)) = changed(&before, &picture, view.screen.width as usize * 4) {
@@ -398,6 +405,14 @@ impl Strips {
             self.seen = now;
         }
         self.now = Now::read(|s| pages.uses(s) || (s == Switch::Microphone && system::setting(extras::MICROPHONE) == "on"));
+        if pages.uses_obs() {
+            self.now.obs = obs::now();
+        }
+        if self.views.values().any(|v| pages.is_status(v.page, &v.screen.id) && !v.sent.is_empty()) {
+            self.now.load = self.meter.get_or_insert_with(Meter::start).load();
+        } else {
+            self.meter = None;
+        }
         self.pages = Some(pages);
         self.extras.look(self.now.mic);
         self.read = Some(Instant::now());
@@ -416,7 +431,8 @@ impl Strips {
         }
         let pages = self.pages.get_or_insert_with(Pages::read);
         let own = pages.of(&tap.id);
-        view.page = view.page.min(own.len());
+        let last = pages.last(&tap.id);
+        view.page = view.page.min(last);
         let places = view.places(self.volumes.len(), self.extras.shown.len(), pages);
         let (x, y) = (tap.x as f32, tap.y as f32);
         let set = |volumes: &mut [Volume], key: &str| {
@@ -491,7 +507,7 @@ impl Strips {
                 Some((Press::Tile(i), ..)) => {
                     let page = view.page.checked_sub(1).and_then(|p| own.get(p));
                     if let Some(button) = page.and_then(|p| p.buttons.get(i)) {
-                        let blocked = button.switch().and_then(|s| self.now.of(s, &tap.id, !view.screen.all).1);
+                        let blocked = self.now.shows(button, &tap.id, !view.screen.all).1;
                         let again = view.saying() == Some((i, AGAIN));
                         view.says = None;
                         if let Some(timer) = timer::now().iter().find(|t| t.on(button)) {
@@ -524,7 +540,7 @@ impl Strips {
                     } else if dx > 0 && from < 1.0 {
                         view.page.saturating_sub(1)
                     } else if dx < 0 && from > places.overflow - 1.0 {
-                        (view.page + 1).min(own.len())
+                        (view.page + 1).min(last)
                     } else {
                         view.page
                     };
@@ -555,7 +571,6 @@ impl View {
 
     /// Shows the page that belongs to the program in front, and afterwards the one from before.
     fn follow(&mut self, own: &[Page], front: &str) {
-        self.page = self.page.min(own.len());
         // Not under a finger.
         if self.press.is_some() || self.followed == front {
             return;
@@ -566,7 +581,7 @@ impl View {
             self.back.get_or_insert(before);
             self.page = i + 1;
         } else if let Some(back) = self.back.take() {
-            self.page = back.min(own.len());
+            self.page = back;
         }
         if self.page != before {
             self.scroll = 0.0;
@@ -582,14 +597,18 @@ impl View {
         let (width, height) = (self.screen.width as f32, self.screen.height as f32);
         let full = self.screen.all || height > width;
         let own = pages.of(&self.screen.id);
-        let (tabs, rest) = if own.is_empty() {
+        let last = pages.last(&self.screen.id);
+        let (tabs, rest) = if last == 0 {
             (vec![], Rect::new(0.0, 0.0, width, height))
         } else {
-            Places::tabs(width, height, full, own.len() + 1, !pages.tabs)
+            Places::tabs(width, height, full, last + 1, !pages.tabs)
         };
         let mut places = match self.page.checked_sub(1).and_then(|p| own.get(p)) {
             Some(page) if self.screen.all => Places::grid(rest.w, rest.h, page.grid, page.buttons.len(), self.scroll),
             Some(page) => Places::row(rest.w, rest.h, full, page.buttons.len(), self.scroll),
+            None if pages.is_status(self.page, &self.screen.id) => {
+                Places { window: Rect::new(0.0, 0.0, rest.w, rest.h), upright: full, ..Places::default() }
+            }
             None => Places::new(rest.w, rest.h, full, volumes, extras, self.scroll),
         };
         places.shift(rest.x, rest.y);
@@ -627,13 +646,17 @@ impl View {
             let gap = tab.h * 0.07;
             let inside = Rect::new(tab.x + gap, tab.y + gap, tab.w - gap * 2.0, tab.h - gap * 2.0);
             p.fill(inside, inside.h * 0.25, if on { BLUE } else { DIM })?;
-            let name = if i == 0 { "Music" } else { own[i - 1].name.as_str() };
+            let name = if i == 0 { "Music" } else { own.get(i - 1).map_or("PC", |p| &p.name) };
             let words = Rect::new(inside.x + gap * 2.0, inside.y, inside.w - gap * 4.0, inside.h);
             p.text(name, words, inside.h * 0.36, if on { BACK } else { WHITE }, true)?;
         }
         if let Some(page) = self.page.checked_sub(1).and_then(|i| own.get(i)) {
             self.draw_page(p, page, &places, now)?;
             self.draw_more(p, &places)?;
+            return p.finish();
+        }
+        if pages.is_status(self.page, &self.screen.id) {
+            Self::draw_status(p, places.window, &now.load)?;
             return p.finish();
         }
         p.cover(places.cover, track)?;
@@ -727,13 +750,14 @@ impl View {
                 p.fill(inside, tile.h * 0.12, D2D1_COLOR_F { a: 0.3, ..DIM })?;
                 continue;
             };
-            let (on, blocked) = button.switch().map_or((false, None), |s| now.of(s, &self.screen.id, !self.screen.all));
+            let (on, blocked) = now.shows(button, &self.screen.id, !self.screen.all);
             let timer = now.timers.iter().find(|t| t.on(button));
             let muted = on && button.switch() == Some(Switch::Microphone);
+            let live = on && matches!(button.steps[..], [Does::Obs(Obs::Record | Obs::Stream)]);
             let on = on || timer.is_some_and(|t| !t.rings);
-            // Muted is red, and a timer that rings blinks in yellow.
-            let color = if muted { 1 } else if timer.is_some_and(|t| t.lit) { 3 } else { button.color };
-            let (on, (_, rgb)) = (on && !muted, COLORS[color]);
+            // Muted, recording and streaming are red, and a timer that rings blinks in yellow.
+            let color = if muted || live { 1 } else if timer.is_some_and(|t| t.lit) { 3 } else { button.color };
+            let (on, (_, rgb)) = (on && !muted && !live, COLORS[color]);
             let fill = if on || (color == 0 && self.pressed() == Some(i)) { BLUE } else { paint::color(rgb) };
             p.fill(inside, tile.h * 0.12, fill)?;
             if color != 0 && self.pressed() == Some(i) {
@@ -762,6 +786,28 @@ impl View {
         Ok(())
     }
 
+    /// Each number with its last minute, in cards that fill the page.
+    fn draw_status(p: &Painter, window: Rect, load: &Load) -> windows::core::Result<()> {
+        let cards = load.cards();
+        for (card, at) in cards.iter().zip(cells(window, cards.len())) {
+            let gap = at.w.min(at.h) * 0.04;
+            let card_at = Rect::new(at.x + gap, at.y + gap, at.w - gap * 2.0, at.h - gap * 2.0);
+            p.fill(card_at, gap * 2.0, DIM)?;
+            let line = (card_at.h * 0.16).min(card_at.w * 0.11);
+            let (x, w) = (card_at.x + line * 0.6, card_at.w - line * 1.2);
+            let row = |from: f32, lines: f32| Rect::new(x, card_at.y + line * from, w, line * lines);
+            p.text(card.name, row(0.3, 1.0), line * 0.7, GREY, false)?;
+            p.text(&card.value, row(1.2, 1.7), line * 1.3, WHITE, false)?;
+            p.text(&card.about, row(2.8, 1.0), line * 0.7, GREY, false)?;
+            let (top, bottom, step) = (card_at.y + line * 4.0, card_at.bottom() - line * 0.5, w / SECONDS as f32);
+            for (i, share) in card.curve.iter().rev().enumerate() {
+                let h = ((bottom - top) * share.clamp(0.0, 1.0)).max(2.0);
+                p.fill(Rect::new(x + w - step * (i + 1) as f32, bottom - h, step * 0.75, h), 0.0, BLUE)?;
+            }
+        }
+        Ok(())
+    }
+
     fn draw_icon(p: &mut Painter, button: &Own, at: Rect, ink: D2D1_COLOR_F) -> windows::core::Result<()> {
         let symbol = match (&button.icon, button.main()) {
             (Icon::Symbol(symbol), _) => *symbol,
@@ -785,6 +831,10 @@ impl View {
             (Icon::Own, Some(Does::Switch(Switch::Window))) => '\u{E7F4}',
             (Icon::Own, Some(Does::Switch(Switch::Laptop))) => '\u{E7F8}',
             (Icon::Own, Some(Does::Switch(Switch::Speaker))) => '\u{E7F5}',
+            (Icon::Own, Some(Does::Obs(Obs::Record))) => '\u{E7C8}',
+            (Icon::Own, Some(Does::Obs(Obs::Stream))) => '\u{E704}',
+            (Icon::Own, Some(Does::Obs(Obs::Pause))) => '\u{E769}',
+            (Icon::Own, Some(Does::Obs(Obs::Scene(_)))) => '\u{E714}',
             (Icon::Own, Some(Does::Timer(_))) => '\u{E916}',
             (Icon::Own, _) => '\u{E765}',
         };
@@ -800,6 +850,15 @@ impl View {
         }
         Ok(())
     }
+}
+
+/// Splits a place among cards, with the columns that make them largest.
+fn cells(all: Rect, count: usize) -> Vec<Rect> {
+    let size = |columns: usize| (all.w / columns as f32, all.h / count.div_ceil(columns) as f32);
+    let room = |columns: &usize| (size(*columns).0 / 1.4).min(size(*columns).1);
+    let columns = (1..=count).max_by(|a, b| room(a).total_cmp(&room(b))).unwrap_or(1);
+    let (w, h) = size(columns);
+    (0..count).map(|i| Rect::new(all.x + (i % columns) as f32 * w, all.y + (i / columns) as f32 * h, w, h)).collect()
 }
 
 /// The first changed row and the rows from there to the last changed one.
@@ -1019,6 +1078,18 @@ mod tests {
     }
 
     #[test]
+    fn the_status_page_comes_last_and_fills_any_shape() {
+        let pages = pages::examples(true);
+        assert!(pages.last("") == 3 && pages.is_status(3, "") && !pages.is_status(2, ""));
+        for (w, h, columns) in [(2300.0, 200.0, 5), (2360.0, 1500.0, 3), (288.0, 1500.0, 1)] {
+            let cells = cells(Rect::new(10.0, 20.0, w, h), 5);
+            assert_eq!(cells.iter().filter(|c| c.y == 20.0).count(), columns);
+            assert!(cells.iter().all(|c| c.right() <= w + 10.1 && c.bottom() <= h + 20.1));
+        }
+        assert!(cells(Rect::default(), 0).is_empty());
+    }
+
+    #[test]
     fn only_changed_rows_are_sent() {
         let before = [0u8; 40];
         let mut now = before;
@@ -1048,9 +1119,9 @@ mod tests {
             [("strip", 2360, 200, false), ("medium", 2360, 288, false), ("large", 2360, 504, false), ("high", 1640, 840, false), ("side", 288, 1640, false), ("pad", 2360, 1640, true), ("phone", 2556, 1178, true), ("upright", 1640, 2360, true)]
         {
             let screen = Screen { id: String::new(), width, height, all, hide: false };
-            for (page, tabs) in [(0, true), (1, true), (2, false)] {
+            for (page, tabs) in [(0, true), (1, true), (2, false), (3, true)] {
                 let (screen, pages) = (screen.clone(), pages::examples(tabs));
-                let now = Now { sound: screen.id.clone(), away: true, hotspot: (true, false), mic: Some(true), laptop: Some((true, true)), speaker: "Headphones".into(), timers: timer::now() };
+                let now = Now { sound: screen.id.clone(), away: true, hotspot: (true, false), mic: Some(true), laptop: Some((true, true)), speaker: "Headphones".into(), timers: timer::now(), load: Load::example(), ..Default::default() };
                 let view = View { page, ..View::new(screen) };
                 let started = Instant::now();
                 let picture = view.draw(&mut painter, &track, &volumes, &extras, &pages, &now).unwrap();

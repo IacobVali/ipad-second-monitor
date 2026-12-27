@@ -1,8 +1,8 @@
 //! The window.
 use crate::{
     audio, backup::{self, Import}, desk, deskview::{DeskView, Seen}, discord, display, editor::Editor, extras, front, hotspot,
-    engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, moves, pages::Pages, place, soundtest,
-    system, tray, update::{self, Update},
+    engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, moves, obs, pages::Pages, place, soundtest,
+    status, system, tray, update::{self, Update},
 };
 use eframe::egui::{self, RichText};
 use std::{
@@ -80,6 +80,7 @@ struct State {
     kept: String,
     /// Waiting for the user's OK in Discord.
     asking_discord: bool,
+    asking_obs: bool,
     error: String,
 }
 
@@ -227,6 +228,7 @@ enum Page {
     Add,
     /// Setting up Discord's buttons.
     Discord,
+    Obs,
     /// The controls' own pages.
     Pages,
     /// Where the screens stand.
@@ -254,6 +256,8 @@ struct App {
     extras: [bool; 4],
     /// The Client ID and Secret being typed.
     discord: (String, String),
+    /// The controls have the PC's status page.
+    status: bool,
     want_hotspot: bool,
     /// The saved settings this window last took over.
     seen: (usize, String, String),
@@ -754,6 +758,13 @@ impl App {
                 self.speakers = audio::speakers().map(|(all, _)| all).unwrap_or_default();
                 self.page = Page::Speakers;
             }
+            let about = if obs::connected() { "Connected: its buttons are in Pages." } else { "Record, stream and change scenes with buttons." };
+            if line(ui, "OBS", about) {
+                self.page = Page::Obs;
+            }
+            if look::switch(ui, &mut self.status, "PC status page", "Processor, graphics, memory, network and battery, measured only while the page shows.") {
+                system::set_setting(status::ON, if self.status { "on" } else { "" });
+            }
         });
     }
 
@@ -831,6 +842,37 @@ impl App {
                     let result = discord::connect(&id, &secret);
                     let mut s = state.lock().unwrap();
                     (s.asking_discord, s.error) = (false, result.err().unwrap_or_default());
+                    ctx.request_repaint();
+                });
+            }
+        });
+    }
+
+    fn set_up_obs(&mut self, ui: &mut egui::Ui, s: &State) {
+        self.back(ui, "OBS");
+        look::card(ui, false, |ui| {
+            if obs::connected() {
+                if look::row(ui, |ui| look::pill(ui, "Connected", true), |ui| ui.button("Disconnect").clicked()) {
+                    obs::disconnect();
+                }
+                look::note(ui, "Add the buttons in Pages, under OBS. They work while OBS is open.");
+                return;
+            }
+            ui.label("1. In OBS, open Tools, then WebSocket Server Settings.");
+            ui.label("2. Turn on Enable WebSocket server and click OK.");
+            ui.label("3. Click Connect here.");
+            look::note(ui, "Connect reads the port and the password from OBS's settings on this PC. The password isn't copied, and never leaves this PC.");
+            if s.asking_obs {
+                ui.spinner();
+                return;
+            }
+            if look::main_button(ui, "Connect").clicked() {
+                let (state, ctx) = (self.state.clone(), ui.ctx().clone());
+                state.lock().unwrap().asking_obs = true;
+                std::thread::spawn(move || {
+                    let result = obs::connect();
+                    let mut s = state.lock().unwrap();
+                    (s.asking_obs, s.error) = (false, result.err().unwrap_or_default());
                     ctx.request_repaint();
                 });
             }
@@ -1014,6 +1056,7 @@ impl eframe::App for App {
             self.editor = Editor::new();
             self.extras = EXTRAS.map(|(name, ..)| system::setting(name) == "on");
             self.keep_focus = !system::setting("keep-taps-focus").is_empty();
+            self.status = system::setting(status::ON) == "on";
             (self.hidden, self.returning) = (list(media::HIDDEN), list(moves::PROGRAMS));
             self.strips.clear();
             self.taps.clear();
@@ -1029,6 +1072,7 @@ impl eframe::App for App {
                 Page::Pages => self.editor.title(),
                 Page::Sliders => "sliders",
                 Page::Windows => "windows",
+                Page::Obs => "obs",
                 Page::Speakers => "speakers",
                 Page::Desk => "desk",
             }).show(ui, |ui| {
@@ -1064,6 +1108,7 @@ impl eframe::App for App {
                         (Page::Add, _) => self.add(ui, &s),
                         (Page::Discord, _) => self.set_up_discord(ui, &s),
                         (Page::Sliders, _) => self.sliders(ui, &s),
+                        (Page::Obs, _) => self.set_up_obs(ui, &s),
                         (Page::Windows, _) => self.windows(ui),
                         (Page::Speakers, _) => self.choose_speakers(ui),
                         (Page::Desk, _) => {
@@ -1142,6 +1187,7 @@ pub fn run() {
             autostart: system::starts_with_windows(),
             extras: EXTRAS.map(|(name, ..)| system::setting(name) == "on"),
             discord: Default::default(),
+            status: system::setting(status::ON) == "on",
             keep_focus: !system::setting("keep-taps-focus").is_empty(),
             want_hotspot: system::setting("hotspot") == "on",
             seen: (place::now(), system::setting("sound"), system::setting("hotspot")),

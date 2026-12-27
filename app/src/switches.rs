@@ -1,5 +1,5 @@
 //! What a button on a device can change in this app itself.
-use crate::{audio, display, engine::{Engine, LAPTOP, Result}, hotspot, mic, moves, place, soundtest, system, timer};
+use crate::{audio, display, engine::{Engine, LAPTOP, Result}, hotspot, mic, moves, obs, pages::{Button, Does}, place, status, soundtest, system, timer};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Switch {
@@ -40,6 +40,10 @@ pub struct Now {
     /// The name of the PC's speaker.
     pub speaker: String,
     pub timers: Vec<timer::Shown>,
+    /// While it runs and a button is about it.
+    pub obs: Option<obs::State>,
+    /// While a device shows the PC's status.
+    pub load: status::Load,
 }
 
 impl Now {
@@ -58,6 +62,16 @@ impl Now {
             laptop: if uses(Switch::Laptop) { display::laptop() } else { None },
             speaker: uses(Switch::Speaker).then(speaker).flatten().unwrap_or_default(),
             timers: timer::now(),
+            ..Self::default()
+        }
+    }
+
+    /// The same for a button; one with several steps is only pressed.
+    pub fn shows(&self, button: &Button, device: &str, display: bool) -> (bool, Option<&'static str>) {
+        match &button.steps[..] {
+            [Does::Switch(switch)] => self.of(*switch, device, display),
+            [Does::Obs(what)] => what.of(self.obs.as_ref()),
+            _ => (false, None),
         }
     }
 

@@ -1,6 +1,6 @@
 //! The user's setup, or one page of it, in a file for another PC or a friend.
 use crate::{
-    desk, extras, media, moves, picture, place, system,
+    desk, extras, media, moves, picture, place, status, system,
     engine::{Device, Engine, Result},
     pages::{MOST, Pages},
 };
@@ -11,8 +11,8 @@ const VERSION: u64 = 1;
 /// Pictures are small, so a real one is far below this.
 const LARGEST: u64 = 32 << 20;
 /// What goes along with the pages. Never Discord's keys, nor what is only true now, such as where the sound plays.
-const KEPT: [&str; 8] =
-    [desk::SIZES, moves::PROGRAMS, "keep-taps-focus", media::HIDDEN, extras::DISCORD, extras::TEAMSPEAK, extras::LOCK, extras::MICROPHONE];
+const KEPT: [&str; 9] =
+    [desk::SIZES, moves::PROGRAMS, status::ON, "keep-taps-focus", media::HIDDEN, extras::DISCORD, extras::TEAMSPEAK, extras::LOCK, extras::MICROPHONE];
 const PLACES: [&str; 2] = ["place-home", "place-away"];
 
 /// A file that was read and checked, but changed nothing yet.
