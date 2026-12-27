@@ -457,7 +457,7 @@ pub fn examples(tabs: bool) -> Pages {
         tabs,
         swipe: true,
         own: false,
-        status: true,
+        status: false,
         lists: [(String::new(), vec![page("Games", [3, 2], games), page("Work", GRID, many)])].into(),
     }
 }
