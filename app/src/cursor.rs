@@ -420,15 +420,19 @@ pub fn tick() {
     if let Some((x, y)) = clicked.and_then(|(pos, _)| pos) {
         let _ = unsafe { SetCursorPos(x, y) };
     }
-    let focus = touched.or(clicked.and_then(|(_, focus)| focus));
-    if let Some(window) = focus.filter(|_| crate::system::setting("keep-taps-focus").is_empty()) {
-        let window = HWND(window as *mut _);
-        unsafe {
-            if GetForegroundWindow() != window && IsWindow(Some(window)).as_bool() {
-                // Windows lets only the program with the latest input change the focus; an empty one counts.
-                SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
-                let _ = SetForegroundWindow(window);
-            }
+    let back = touched.or(clicked.and_then(|(_, focus)| focus));
+    if let Some(window) = back.filter(|_| crate::system::setting("keep-taps-focus").is_empty()) {
+        focus(HWND(window as *mut _));
+    }
+}
+
+/// Brings a window back to the front.
+pub fn focus(window: HWND) {
+    unsafe {
+        if GetForegroundWindow() != window && IsWindow(Some(window)).as_bool() {
+            // Windows lets only the program with the latest input change the focus; an empty one counts.
+            SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+            let _ = SetForegroundWindow(window);
         }
     }
 }

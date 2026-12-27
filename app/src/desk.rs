@@ -34,6 +34,8 @@ pub struct Screen {
     pub top: i32,
     pub width: i32,
     pub height: i32,
+    /// Without the taskbar: left, top, right and bottom.
+    pub work: [i32; 4],
     /// All of the device's screen, which can also have controls beside the monitor.
     pub glass: Point,
     /// Where the monitor begins on it.

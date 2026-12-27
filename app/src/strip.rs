@@ -397,7 +397,7 @@ impl Strips {
             }
             self.seen = now;
         }
-        self.now = Now::read(pages.uses(Switch::Microphone) || system::setting(extras::MICROPHONE) == "on");
+        self.now = Now::read(|s| pages.uses(s) || (s == Switch::Microphone && system::setting(extras::MICROPHONE) == "on"));
         self.pages = Some(pages);
         self.extras.look(self.now.mic);
         self.read = Some(Instant::now());
@@ -502,7 +502,7 @@ impl Strips {
                             }
                             return;
                         }
-                        if let (Some(Switch::Sound | Switch::Microphone), Some(why)) = (button.switch(), blocked) {
+                        if let (Some(why), true) = (blocked, button.switch() != Some(Switch::Hotspot)) {
                             view.says = Some((view.page, i, why, Instant::now()));
                         } else if button.asks() && !again {
                             view.says = Some((view.page, i, AGAIN, Instant::now()));
@@ -752,6 +752,7 @@ impl View {
                 _ if timer.is_some() => timer.map_or("", |t| &t.text),
                 _ if muted => "Muted",
                 // On its way, such as a hotspot that Windows hasn't started.
+                _ if button.switch() == Some(Switch::Speaker) && !now.speaker.is_empty() => &now.speaker,
                 _ if on => blocked.unwrap_or(&button.name),
                 _ => &button.name,
             };
@@ -781,6 +782,9 @@ impl View {
             (Icon::Own, Some(Does::Switch(Switch::Place))) => '\u{E709}',
             (Icon::Own, Some(Does::Switch(Switch::Hotspot))) => '\u{E701}',
             (Icon::Own, Some(Does::Switch(Switch::Microphone))) => '\u{E720}',
+            (Icon::Own, Some(Does::Switch(Switch::Window))) => '\u{E7F4}',
+            (Icon::Own, Some(Does::Switch(Switch::Laptop))) => '\u{E7F8}',
+            (Icon::Own, Some(Does::Switch(Switch::Speaker))) => '\u{E7F5}',
             (Icon::Own, Some(Does::Timer(_))) => '\u{E916}',
             (Icon::Own, _) => '\u{E765}',
         };
@@ -1046,7 +1050,7 @@ mod tests {
             let screen = Screen { id: String::new(), width, height, all, hide: false };
             for (page, tabs) in [(0, true), (1, true), (2, false)] {
                 let (screen, pages) = (screen.clone(), pages::examples(tabs));
-                let now = Now { sound: screen.id.clone(), away: true, hotspot: (true, false), mic: Some(true), timers: timer::now() };
+                let now = Now { sound: screen.id.clone(), away: true, hotspot: (true, false), mic: Some(true), laptop: Some((true, true)), speaker: "Headphones".into(), timers: timer::now() };
                 let view = View { page, ..View::new(screen) };
                 let started = Instant::now();
                 let picture = view.draw(&mut painter, &track, &volumes, &extras, &pages, &now).unwrap();

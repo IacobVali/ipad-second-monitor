@@ -1,5 +1,5 @@
 //! What a button on a device can change in this app itself.
-use crate::{engine::{Engine, LAPTOP, Result}, hotspot, mic, place, soundtest, system, timer};
+use crate::{audio, display, engine::{Engine, LAPTOP, Result}, hotspot, mic, moves, place, soundtest, system, timer};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Switch {
@@ -10,12 +10,20 @@ pub enum Switch {
     Hotspot,
     /// On is muted, for every program.
     Microphone,
+    /// The window in front goes to the tapped device, or back.
+    Window,
+    /// The laptop's own screen.
+    Laptop,
+    /// The next speaker or headphones.
+    Speaker,
 }
 
 /// Each with the word it is saved as and its name.
-pub const ALL: [(Switch, &str, &str); 4] = [
+pub const ALL: [(Switch, &str, &str); 7] = [
     (Switch::Sound, "sound", "Sound here"), (Switch::Place, "place", "Away"), (Switch::Hotspot, "hotspot", "Hotspot"),
     (Switch::Microphone, "microphone", "Microphone"),
+    (Switch::Window, "window", "Window here"), (Switch::Laptop, "laptop", "Laptop screen"),
+    (Switch::Speaker, "speaker", "Next speaker"),
 ];
 
 /// How everything is set now.
@@ -27,16 +35,28 @@ pub struct Now {
     pub hotspot: (bool, bool),
     /// Whether the microphones are muted, if there are any and a button shows it.
     pub mic: Option<bool>,
+    /// Whether the laptop's own screen is on, and whether the PC has another one on.
+    pub laptop: Option<(bool, bool)>,
+    /// The name of the PC's speaker.
+    pub speaker: String,
     pub timers: Vec<timer::Shown>,
 }
 
 impl Now {
-    pub fn read(mic: bool) -> Self {
+    /// `uses`: whether a button shows this switch.
+    pub fn read(uses: impl Fn(Switch) -> bool) -> Self {
+        let speaker = || {
+            let (all, now) = audio::speakers().ok()?;
+            // "Headphones (a long name of the chip)"
+            all.iter().find(|o| o.id == now).map(|o| o.name.split(" (").next().unwrap_or_default().to_owned())
+        };
         Self {
             sound: system::setting("sound"),
             away: place::now() == 1,
             hotspot: (system::setting("hotspot") == "on", hotspot::shared()),
-            mic: if mic { mic::muted() } else { None },
+            mic: if uses(Switch::Microphone) { mic::muted() } else { None },
+            laptop: if uses(Switch::Laptop) { display::laptop() } else { None },
+            speaker: uses(Switch::Speaker).then(speaker).flatten().unwrap_or_default(),
             timers: timer::now(),
         }
     }
@@ -45,11 +65,18 @@ impl Now {
     pub fn of(&self, switch: Switch, device: &str, display: bool) -> (bool, Option<&'static str>) {
         match switch {
             // The full-screen controls leave the sound on the PC.
-            Switch::Sound if !display => (false, Some("No display")),
+            Switch::Sound | Switch::Window if !display => (false, Some("No display")),
             Switch::Sound => (self.sound == device, None),
             Switch::Place => (self.away, None),
             Switch::Hotspot if self.hotspot == (true, false) => (true, Some("Not on yet")),
             Switch::Hotspot => (self.hotspot.0, None),
+            Switch::Window => (false, None),
+            Switch::Laptop => match self.laptop {
+                Some((true, false)) => (true, Some("Only screen")),
+                Some((on, _)) => (on, None),
+                None => (false, Some("Not there")),
+            },
+            Switch::Speaker => (false, if self.speaker.is_empty() { Some("No speaker") } else { None }),
             Switch::Microphone => (self.mic == Some(true), if self.mic.is_none() { Some("No mic") } else { None }),
         }
     }
@@ -73,6 +100,9 @@ pub fn flip(switch: Switch, device: &str) -> Result<()> {
             system::set_setting("hotspot", if on { "" } else { "on" });
             Ok(())
         }
+        Switch::Window => moves::send(device),
+        Switch::Laptop => if display::flip_laptop() { Ok(()) } else { Err("Windows didn't change the screen".into()) },
+        Switch::Speaker => audio::next_speaker().map_err(|e| e.message()),
         Switch::Microphone => mic::mute(mic::muted() == Some(false)).map_err(|e| e.message()),
     }
 }
@@ -89,6 +119,10 @@ mod tests {
         assert!(now.of(Switch::Sound, "tablet", false).1.is_some());
         assert_eq!(now.of(Switch::Place, "tablet", true), (false, None));
         assert!(now.of(Switch::Hotspot, "tablet", true).1.is_some());
+        // The laptop's screen can't go off while it is the only one.
+        let laptop = |laptop| Now { laptop, ..now.clone() }.of(Switch::Laptop, "tablet", true);
+        assert_eq!([laptop(Some((true, true))), laptop(Some((false, true)))], [(true, None), (false, None)]);
+        assert!(laptop(Some((true, false))).1.is_some() && laptop(None).1.is_some());
         assert_eq!(Now { hotspot: (true, true), ..now }.of(Switch::Hotspot, "tablet", true), (true, None));
     }
 }

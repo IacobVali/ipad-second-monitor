@@ -91,6 +91,32 @@ pub fn cable() -> Option<Output> {
     outputs().ok()?.into_iter().find(|o| o.name.starts_with("CABLE Input"))
 }
 
+/// The speakers that the button for them leaves out, with | between them.
+pub const SKIPPED: &str = "speakers-skipped";
+
+/// The PC's real speakers and headphones, and the one it uses while the sound is not on a device.
+pub fn speakers() -> Result<(Vec<Output>, String)> {
+    let (all, current) = (outputs()?, default_output()?);
+    let now = all.iter().find(|o| o.id == current);
+    let now = speaker(&all, now).map(|o| o.id.clone()).unwrap_or_default();
+    Ok((all.into_iter().filter(|o| !o.is_virtual()).collect(), now))
+}
+
+/// Goes to the next speaker. While the sound is on a device, it is the one for afterwards.
+pub fn next_speaker() -> Result<()> {
+    let (all, now) = speakers()?;
+    let skipped = crate::system::setting(SKIPPED);
+    let Some(next) = next(&all, &now, |id| skipped.split('|').any(|s| s == id)) else { return Ok(()) };
+    crate::system::set_setting("speaker", &next.id);
+    let real = default_output()?;
+    if all.iter().any(|o| o.id == real) { set_default_output(&next.id) } else { Ok(()) }
+}
+
+fn next<'a>(all: &'a [Output], now: &str, skipped: impl Fn(&str) -> bool) -> Option<&'a Output> {
+    let at = all.iter().position(|o| o.id == now).map_or(0, |i| i + 1);
+    (0..all.len()).map(|i| &all[(at + i) % all.len()]).find(|o| o.id != now && !skipped(&o.id))
+}
+
 /// Sends the PC's sound into the cable, or back to the speaker used before.
 pub fn use_cable(on: bool) -> Result<()> {
     let (outputs, current) = (outputs()?, default_output()?);
@@ -119,6 +145,14 @@ fn speaker<'a>(outputs: &'a [Output], now: Option<&'a Output>) -> Option<&'a Out
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_button_goes_round_the_ticked_speakers() {
+        let all = ["a", "b", "c"].map(|id| Output { id: id.into(), name: id.into() });
+        let to = |now, skipped: &str| next(&all, now, |id| skipped.contains(id)).map(|o| o.id.as_str());
+        assert_eq!([to("a", ""), to("c", ""), to("a", "b"), to("gone", "")], [Some("b"), Some("a"), Some("c"), Some("a")]);
+        assert_eq!([to("a", "bc"), to("a", "abc")], [None, None]);
+    }
 
     #[test]
     fn sound_never_returns_to_a_silent_speaker() {

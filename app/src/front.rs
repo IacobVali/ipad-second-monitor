@@ -5,7 +5,7 @@ use windows::{
         Foundation::{HWND, LPARAM},
         Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
         UI::WindowsAndMessaging::{
-            EnumChildWindows, EnumWindows, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongW, GetWindowTextLengthW,
+            EnumChildWindows, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowTextLengthW,
             GetWindowThreadProcessId, IsWindowVisible, WS_EX_TOOLWINDOW,
         },
     },
@@ -45,23 +45,45 @@ fn program(window: HWND) -> Option<String> {
     media::program(found.1).map(|path| media::file(&path))
 }
 
-/// Every program with a window on the taskbar, by name.
-pub fn open() -> Vec<String> {
+const OWN: &str = "secondscreen.exe";
+
+/// Whether a window is one on the taskbar.
+fn shown(window: HWND) -> bool {
+    let mut cloaked = 0u32;
+    unsafe {
+        let _ = DwmGetWindowAttribute(window, DWMWA_CLOAKED, (&mut cloaked as *mut u32).cast(), 4);
+        let tool = GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0;
+        IsWindowVisible(window).as_bool() && cloaked == 0 && !tool && GetWindowTextLengthW(window) > 0
+    }
+}
+
+/// Every window on the taskbar with its program, the one in front first.
+pub fn windows() -> Vec<(isize, String)> {
     unsafe extern "system" fn each(window: HWND, list: LPARAM) -> BOOL {
-        let mut cloaked = 0u32;
-        unsafe {
-            let _ = DwmGetWindowAttribute(window, DWMWA_CLOAKED, (&mut cloaked as *mut u32).cast(), 4);
-            let tool = GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0;
-            if IsWindowVisible(window).as_bool() && cloaked == 0 && !tool && GetWindowTextLengthW(window) > 0 {
-                (*(list.0 as *mut Vec<String>)).extend(program(window));
-            }
+        if shown(window) && let Some(name) = program(window).filter(|name| name != OWN) {
+            unsafe { (*(list.0 as *mut Vec<(isize, String)>)).push((window.0 as isize, name)) };
         }
         true.into()
     }
-    let mut all: Vec<String> = vec![];
+    let mut all: Vec<(isize, String)> = vec![];
     let _ = unsafe { EnumWindows(Some(each), LPARAM(&mut all as *mut _ as isize)) };
+    all
+}
+
+/// The window in front, if it is one that can be moved: not the desktop, the taskbar or this app's.
+pub fn current() -> Option<HWND> {
+    let window = unsafe { GetForegroundWindow() };
+    let name = program(window)?;
+    let mut class = [0u16; 32];
+    let length = unsafe { GetClassNameW(window, &mut class) } as usize;
+    let class = String::from_utf16_lossy(&class[..length]);
+    (shown(window) && name != OWN && !["Progman", "WorkerW"].contains(&class.as_str())).then_some(window)
+}
+
+/// Every program with a window on the taskbar, by name.
+pub fn open() -> Vec<String> {
+    let mut all: Vec<_> = windows().into_iter().map(|(_, name)| name).collect();
     all.sort();
     all.dedup();
-    all.retain(|name| name != "secondscreen.exe");
     all
 }

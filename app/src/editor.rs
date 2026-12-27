@@ -32,6 +32,10 @@ pub struct Editor {
     /// The button that is open.
     open: Option<(usize, usize)>,
     adding: Option<(At, New)>,
+    /// The button being dragged: its page and place.
+    dragged: Option<(usize, usize)>,
+    /// The button that the keys moved, which keeps the focus.
+    focused: Option<(usize, usize)>,
     /// The PC's apps, read once.
     apps: Arc<Mutex<Option<Arc<Vec<Button>>>>>,
     /// The programs with a window.
@@ -73,6 +77,13 @@ fn numbers(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, about:
     }).response.widget_info(|| egui::WidgetInfo::labeled(Role::ComboBox, true, about));
 }
 
+/// Where a dragged row goes: past each row whose middle the pointer has passed.
+fn landing(middles: &[f32], from: usize, pointer: f32) -> usize {
+    let above = middles[..from].iter().filter(|m| pointer < **m).count();
+    let below = middles[from + 1..].iter().filter(|m| pointer > **m).count();
+    from + below - above
+}
+
 /// What Windows can open: an address without its beginning is a website.
 fn whole(what: &str) -> String {
     let what = what.trim().trim_matches('"');
@@ -84,7 +95,7 @@ impl Editor {
         let pages = Pages::read();
         pages.clean();
         Self {
-            pages, device: String::new(), open: None, adding: None, apps: Default::default(), programs: vec![],
+            pages, device: String::new(), open: None, adding: None, dragged: None, focused: None, apps: Default::default(), programs: vec![],
             chosen: Default::default(), error: String::new(), keys: pages::keys(),
         }
     }
@@ -251,29 +262,43 @@ impl Editor {
                 return;
             }
         }
+        let mut middles = vec![];
         for (i, button) in page.buttons.iter().enumerate() {
+            let top = ui.cursor().top();
             let about = button.steps.iter().map(|s| self.about(s)).collect::<Vec<_>>().join(", ");
-            let (edit, up, remove) = look::row(ui, |ui| {
+            let mut moved = None;
+            let (edit, remove) = look::row(ui, |ui| {
+                moved = self.grip(ui, (at, i), page.buttons.len(), &button.name);
                 ui.label(if button.name.is_empty() { "No name" } else { &button.name });
                 ui.add(egui::Label::new(egui::RichText::new(about).size(12.0).color(look::palette(ui).quiet)).truncate());
             }, |ui| {
                 let remove = symbol(ui, true, look::DELETE, format!("Remove {}", button.name));
-                let up = symbol(ui, i > 0, look::UP, format!("Move {} up", button.name));
-                (symbol(ui, true, look::EDIT, format!("Change {}", button.name)), up, remove)
+                (symbol(ui, true, look::EDIT, format!("Change {}", button.name)), remove)
             });
+            middles.push((top + ui.min_rect().bottom()) / 2.0);
             let buttons = &mut self.pages.edit(device)[at].buttons;
             if remove {
                 buttons.remove(i);
                 return;
             }
-            if up {
-                buttons.swap(i, i - 1);
+            if let Some(to) = moved {
+                buttons.swap(i, to);
+                self.focused = Some((at, to));
                 return;
             }
             if edit {
                 (self.open, self.adding) = (Some((at, i)), None);
                 self.read_apps(ui.ctx());
                 return;
+            }
+        }
+        if let (Some((_, from)), Some(pointer)) = (self.dragged.filter(|(p, _)| *p == at), ui.input(|i| i.pointer.hover_pos())) {
+            let to = landing(&middles, from, pointer.y);
+            if to != from {
+                let buttons = &mut self.pages.edit(device)[at].buttons;
+                let button = buttons.remove(from);
+                buttons.insert(to, button);
+                self.dragged = Some((at, to));
             }
         }
         if self.adding.as_ref().is_some_and(|(to, _)| *to == (at, None)) {
@@ -290,6 +315,34 @@ impl Editor {
             self.programs = front::open();
             self.adding = Some(((at, None), New::Program));
         }
+    }
+
+    /// The handle to drag a button by. The arrow keys work too: where it goes then.
+    fn grip(&mut self, ui: &mut egui::Ui, at: (usize, usize), count: usize, name: &str) -> Option<usize> {
+        let color = if self.dragged == Some(at) { look::palette(ui).accent } else { look::palette(ui).quiet };
+        let grip = egui::Button::new(egui::RichText::new(look::GRIP).color(color)).sense(egui::Sense::click_and_drag());
+        let about = format!("Move {name}: drag it, or use the up and down keys");
+        let grip = ui.add(grip).on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(&about);
+        grip.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, &about));
+        if grip.drag_started() {
+            (self.dragged, self.adding) = (Some(at), None);
+        }
+        // The dragged one changes its place, so any row can see the end.
+        if !ui.input(|i| i.pointer.any_down()) {
+            self.dragged = None;
+        }
+        if self.focused == Some(at) {
+            self.focused = None;
+            grip.request_focus();
+            return None;
+        }
+        if !grip.has_focus() {
+            return None;
+        }
+        let keys = egui::EventFilter { vertical_arrows: true, ..Default::default() };
+        ui.memory_mut(|m| m.set_focus_lock_filter(grip.id, keys));
+        let (up, down) = ui.input(|i| (i.key_pressed(egui::Key::ArrowUp), i.key_pressed(egui::Key::ArrowDown)));
+        if up { at.1.checked_sub(1) } else { (down && at.1 + 1 < count).then_some(at.1 + 1) }
     }
 
     /// One button's name, looks and steps.
@@ -562,7 +615,7 @@ impl Editor {
                         }
                     }
                 });
-                look::note(ui, "Sound here plays the PC's sound on the device you tap, while it is open as a display. Away off means Home. Microphone mutes it for every program. A switch is blue while it's on, a muted microphone red.");
+                look::note(ui, "Sound here plays the PC's sound on the device you tap, while it is open as a display. Away off means Home. Microphone mutes it for every program. Window here sends the window you're using to the device, and back with a second tap. Next speaker changes where the PC's own sound plays. A switch is blue while it's on, a muted microphone red.");
                 close = made.is_some() || ui.button("Cancel").clicked();
             }
             New::Timer { name, minutes } => {
@@ -591,6 +644,13 @@ impl Editor {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_dragged_button_lands_where_the_pointer_is() {
+        let middles = [10.0, 30.0, 50.0, 70.0];
+        let to = |from, y| super::landing(&middles, from, y);
+        assert_eq!([to(1, 30.0), to(1, 55.0), to(0, 100.0), to(3, 0.0), to(2, 25.0)], [1, 2, 3, 0, 1]);
+    }
+
     #[test]
     fn a_bare_address_is_a_website() {
         assert_eq!(super::whole(" example.com "), "https://example.com");

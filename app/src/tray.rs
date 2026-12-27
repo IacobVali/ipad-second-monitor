@@ -1,6 +1,6 @@
 //! The part that stays running: tray icon, engine, sound and cursor. The window is a separate
 //! process, so its memory is free while it is closed.
-use crate::{audio, cursor, desk::{self, Desk}, display, hotspot, engine::{self, Engine}, mic, place, strip, system, ui};
+use crate::{audio, cursor, desk::{self, Desk}, display, hotspot, engine::{self, Engine}, mic, moves, place, strip, system, ui};
 use std::{
     process::{Child, Command},
     sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
@@ -33,7 +33,7 @@ static PLACE: AtomicUsize = AtomicUsize::new(0);
 /// Starts the engine, then keeps the sound where the user chose.
 fn worker() {
     let (mut configured, mut hotspot) = (false, false);
-    let mut guard = display::Guard::default();
+    let (mut guard, mut mover) = (display::Guard::default(), moves::Mover::default());
     loop {
         PLACE.store(place::now(), Relaxed);
         // Until it works once, so a PC that comes online later gets its hotspot; then it's the user's.
@@ -63,6 +63,7 @@ fn worker() {
                     let screens = if follow { display::screens(&devices) } else { vec![] };
                     cursor::set_desk(Desk::new(&screens, &desk::places(&screens)));
                     guard.check(&devices);
+                    mover.check(&devices);
                 }
                 // Stopped or being replaced: start and set it up again.
                 Err(_) => {

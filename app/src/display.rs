@@ -2,7 +2,7 @@
 //! Duplicate, the device's size on the main screen, a laptop's screen that lights up, or another main screen.
 use crate::{desk::{SCALES, Screen}, engine::Device, keep::{Fix, Keeper, Point, Seen, Spot}, system};
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::{sync::atomic::{AtomicBool, Ordering::Relaxed}, time::{Duration, Instant}};
 use windows::{
     Win32::{
         Devices::Display::*,
@@ -22,6 +22,8 @@ const CHANGING: Duration = Duration::from_secs(15);
 const KEPT: &str = "screens-kept";
 /// The engine's monitors have its own maker's code.
 const ENGINE: &str = "#RBY";
+/// The user turned a screen on or off here, so it is no surprise.
+static CHOSEN: AtomicBool = AtomicBool::new(false);
 
 pub struct Guard {
     connected: Vec<String>,
@@ -69,6 +71,9 @@ impl Guard {
         // Windows can show the engine's monitor before the engine tells of the device.
         connected.extend(paths().iter().map(|p| target(p).1).filter(|path| path.contains(ENGINE)));
         connected.sort();
+        if CHOSEN.swap(false, Relaxed) {
+            (self.connected, self.changed) = (connected.clone(), None);
+        }
         let (duplicate, now) = (is_duplicate(), Instant::now());
         let mode = main_mode(ENUM_CURRENT_SETTINGS);
         // A size the user picks is also the saved one; a game's own size was there before the change.
@@ -168,6 +173,62 @@ fn seen(devices: &[Device]) -> Option<Seen> {
     Some(all)
 }
 
+fn is_laptop(path: &DISPLAYCONFIG_PATH_INFO) -> bool {
+    [
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS,
+        DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED,
+    ].contains(&path.targetInfo.outputTechnology)
+}
+
+/// Whether the laptop's own screen is on, and whether another one of the PC's is. None without a laptop screen.
+pub fn laptop() -> Option<(bool, bool)> {
+    let now = paths();
+    let other = now.iter().any(|p| !is_laptop(p) && !target(p).1.contains(ENGINE));
+    if now.iter().any(is_laptop) {
+        return Some((true, other));
+    }
+    let there = config(QDC_ALL_PATHS).0.iter().any(|p| is_laptop(p) && p.targetInfo.targetAvailable.as_bool());
+    there.then_some((false, other))
+}
+
+/// Turns the laptop's own screen on or off, and leaves the others as they are.
+pub fn flip_laptop() -> bool {
+    let (Some((on, other)), false) = (laptop(), is_duplicate()) else { return false };
+    let (paths, modes) = config(QDC_ONLY_ACTIVE_PATHS);
+    let mut screens = vec![];
+    let mut right = 0;
+    for p in &paths {
+        let Some(i) = place(p, &modes) else { return false };
+        let mode = unsafe { modes[i].Anonymous.sourceMode };
+        let (left, top) = (mode.position.x, mode.position.y);
+        if !is_laptop(p) || !on {
+            screens.push((target(p).1, (left, top)));
+        }
+        // Beside whatever is level with the main screen.
+        if top < 600 && top + mode.height as i32 > 0 {
+            right = right.max(left + mode.width as i32);
+        }
+    }
+    if on {
+        // Never the last one.
+        if !other {
+            return false;
+        }
+        if !screens.iter().any(|(_, at)| *at == (0, 0)) {
+            let Some((_, (x, y))) = screens.iter().find(|(path, _)| !path.contains(ENGINE)).cloned() else { return false };
+            screens.iter_mut().for_each(|(_, at)| *at = (at.0 - x, at.1 - y));
+        }
+        CHOSEN.store(true, Relaxed);
+    } else {
+        CHOSEN.store(true, Relaxed);
+        extend();
+        let Some(path) = self::paths().iter().find(|p| is_laptop(p)).map(|p| target(p).1) else { return false };
+        screens.push((path, (right, 0)));
+    }
+    arrange(&screens);
+    laptop().is_some_and(|(now, _)| now != on)
+}
+
 /// Leaves only these screens on, at these places. Windows closes gaps itself, and remembers it for these screens.
 fn arrange(screens: &[(String, Point)]) {
     let (paths, modes) = config(QDC_ONLY_ACTIVE_PATHS);
@@ -257,7 +318,7 @@ pub fn screens(devices: &[Device]) -> Vec<Screen> {
     let mut devices: Vec<_> = devices.iter().filter(|d| d.is_screen()).collect();
     let mut all = vec![];
     for (info, density) in monitors() {
-        let (rect, source) = (info.monitorInfo.rcMonitor, words(&info.szDevice));
+        let (rect, work, source) = (info.monitorInfo.rcMonitor, info.monitorInfo.rcWork, words(&info.szDevice));
         let Some((_, (name, path))) = paths.iter().find(|(s, _)| *s == source) else { return vec![] };
         let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
         let pixels = (f64::from(width), f64::from(height));
@@ -270,6 +331,7 @@ pub fn screens(devices: &[Device]) -> Vec<Screen> {
             top: rect.top,
             width,
             height,
+            work: [work.left, work.top, work.right, work.bottom],
             glass: pixels,
             // Anything else is no density a monitor has.
             told: (40..=400).contains(&density).then(|| pixels.0.hypot(pixels.1) / f64::from(density)),

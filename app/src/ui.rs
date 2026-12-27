@@ -1,6 +1,9 @@
 //! The window.
-use crate::{backup::{self, Import}, desk, deskview::{DeskView, Seen}, discord, display, editor::Editor, extras, hotspot, engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, pages::Pages, place, soundtest,
-    system, tray, update::{self, Update}};
+use crate::{
+    audio, backup::{self, Import}, desk, deskview::{DeskView, Seen}, discord, display, editor::Editor, extras, front, hotspot,
+    engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, moves, pages::Pages, place, soundtest,
+    system, tray, update::{self, Update},
+};
 use eframe::egui::{self, RichText};
 use std::{
     collections::HashMap,
@@ -230,6 +233,10 @@ enum Page {
     Desk,
     /// Which programs get a slider.
     Sliders,
+    /// Which programs' windows return to a device.
+    Windows,
+    /// Which speakers the button for them goes through.
+    Speakers,
     /// One device's settings.
     Device(String),
 }
@@ -254,6 +261,12 @@ struct App {
     desk: DeskView,
     /// The programs without a slider.
     hidden: Vec<String>,
+    /// The programs whose windows return.
+    returning: Vec<String>,
+    /// The programs with a window, and the PC's speakers, when their screen was opened.
+    open: Vec<String>,
+    speakers: Vec<audio::Output>,
+    skipped: Vec<String>,
     /// The last of `State::applied` that this window took over.
     applied: u32,
     /// Which of `STORES` shows its code.
@@ -482,6 +495,15 @@ impl App {
             if line(ui, "The mouse follows your desk", about) {
                 self.page = Page::Desk;
             }
+            ui.add_space(8.0);
+            let about = match self.returning.len() {
+                0 => "Off. Choose programs that go back to a device when it connects.".into(),
+                1 => "On for 1 program.".into(),
+                n => format!("On for {n} programs."),
+            };
+            if line(ui, "Programs return", &about) {
+                (self.open, self.page) = (front::open(), Page::Windows);
+            }
         });
     }
 
@@ -668,11 +690,40 @@ impl App {
             for name in names {
                 let mut on = !self.hidden.contains(&name);
                 if look::switch(ui, &mut on, name.trim_end_matches(".exe"), "") {
-                    self.hidden.retain(|h| *h != name);
-                    if !on {
-                        self.hidden.push(name);
-                    }
-                    system::set_setting(media::HIDDEN, &self.hidden.join("|"));
+                    flip(&mut self.hidden, name, !on, media::HIDDEN);
+                }
+            }
+        });
+    }
+
+    /// Which programs' windows go to a device and back.
+    fn windows(&mut self, ui: &mut egui::Ui) {
+        self.back(ui, "Programs return");
+        look::card(ui, false, |ui| {
+            look::note(ui, "When a device connects as a display, the windows of these programs go back to where they were on it. When it leaves, they return to this PC's screens.");
+            let mut names: Vec<_> = self.open.iter().chain(&self.returning).cloned().collect();
+            names.sort();
+            names.dedup();
+            ui.spacing_mut().item_spacing.y = 14.0;
+            for name in names {
+                let mut on = self.returning.contains(&name);
+                if look::switch(ui, &mut on, name.trim_end_matches(".exe"), "") {
+                    flip(&mut self.returning, name, on, moves::PROGRAMS);
+                }
+            }
+            look::note(ui, "These are open now or turned on. To set a place, move the window there once and leave it for a few seconds. Programs running as administrator can't be moved.");
+        });
+    }
+
+    fn choose_speakers(&mut self, ui: &mut egui::Ui) {
+        self.back(ui, "Speakers");
+        look::card(ui, false, |ui| {
+            look::note(ui, "The Next speaker button goes through these. Add it to one of your pages, under Switch.");
+            ui.spacing_mut().item_spacing.y = 14.0;
+            for speaker in &self.speakers {
+                let mut on = !self.skipped.contains(&speaker.id);
+                if look::switch(ui, &mut on, &speaker.name, "") {
+                    flip(&mut self.skipped, speaker.id.clone(), !on, audio::SKIPPED);
                 }
             }
         });
@@ -698,6 +749,10 @@ impl App {
             if line(ui, "Volume sliders", "Choose which programs have one.") {
                 self.read_programs(ui.ctx());
                 self.page = Page::Sliders;
+            }
+            if line(ui, "Speakers", "Choose which ones the Next speaker button goes through.") {
+                self.speakers = audio::speakers().map(|(all, _)| all).unwrap_or_default();
+                self.page = Page::Speakers;
             }
         });
     }
@@ -915,8 +970,18 @@ fn line(ui: &mut egui::Ui, text: &str, about: &str) -> bool {
     })
 }
 
-fn hidden() -> Vec<String> {
-    system::setting(media::HIDDEN).split('|').filter(|h| !h.is_empty()).map(Into::into).collect()
+/// A setting with names, | between them.
+fn list(name: &str) -> Vec<String> {
+    system::setting(name).split('|').filter(|h| !h.is_empty()).map(Into::into).collect()
+}
+
+/// Puts a name in a list or takes it out, and saves the list.
+fn flip(list: &mut Vec<String>, name: String, there: bool, setting: &str) {
+    list.retain(|n| *n != name);
+    if there {
+        list.push(name);
+    }
+    system::set_setting(setting, &list.join("|"));
 }
 
 /// A picture of the kind of device its name suggests.
@@ -949,7 +1014,7 @@ impl eframe::App for App {
             self.editor = Editor::new();
             self.extras = EXTRAS.map(|(name, ..)| system::setting(name) == "on");
             self.keep_focus = !system::setting("keep-taps-focus").is_empty();
-            self.hidden = hidden();
+            (self.hidden, self.returning) = (list(media::HIDDEN), list(moves::PROGRAMS));
             self.strips.clear();
             self.taps.clear();
         }
@@ -963,6 +1028,8 @@ impl eframe::App for App {
                 Page::Discord => "discord",
                 Page::Pages => self.editor.title(),
                 Page::Sliders => "sliders",
+                Page::Windows => "windows",
+                Page::Speakers => "speakers",
                 Page::Desk => "desk",
             }).show(ui, |ui| {
                 // Beside the scroll bar, and not wider than reads well.
@@ -997,6 +1064,8 @@ impl eframe::App for App {
                         (Page::Add, _) => self.add(ui, &s),
                         (Page::Discord, _) => self.set_up_discord(ui, &s),
                         (Page::Sliders, _) => self.sliders(ui, &s),
+                        (Page::Windows, _) => self.windows(ui),
+                        (Page::Speakers, _) => self.choose_speakers(ui),
                         (Page::Desk, _) => {
                             self.back(ui, "Your desk");
                             self.desk.ui(ui, &s.screens);
@@ -1078,7 +1147,11 @@ pub fn run() {
             seen: (place::now(), system::setting("sound"), system::setting("hotspot")),
             editor: Editor::new(),
             desk: DeskView::default(),
-            hidden: hidden(),
+            hidden: list(media::HIDDEN),
+            returning: list(moves::PROGRAMS),
+            open: vec![],
+            speakers: vec![],
+            skipped: list(audio::SKIPPED),
             applied: 0,
             store: 0,
             strips: HashMap::new(),
