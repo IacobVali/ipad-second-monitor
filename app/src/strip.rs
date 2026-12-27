@@ -1079,7 +1079,8 @@ mod tests {
 
     #[test]
     fn the_status_page_comes_last_and_fills_any_shape() {
-        let pages = Pages { status: true, ..pages::examples(true) };
+        let mut pages = pages::examples(true);
+        pages.status = true;
         assert!(pages.last("") == 3 && pages.is_status(3, "") && !pages.is_status(2, ""));
         for (w, h, columns) in [(2300.0, 200.0, 5), (2360.0, 1500.0, 3), (288.0, 1500.0, 1)] {
             let cells = cells(Rect::new(10.0, 20.0, w, h), 5);
@@ -1120,7 +1121,8 @@ mod tests {
         {
             let screen = Screen { id: String::new(), width, height, all, hide: false };
             for (page, tabs) in [(0, true), (1, true), (2, false), (3, true)] {
-                let (screen, pages) = (screen.clone(), Pages { status: true, ..pages::examples(tabs) });
+                let (screen, mut pages) = (screen.clone(), pages::examples(tabs));
+                pages.status = true;
                 let now = Now { sound: screen.id.clone(), away: true, hotspot: (true, false), mic: Some(true), laptop: Some((true, true)), speaker: "Headphones".into(), timers: timer::now(), load: Load::example(), ..Default::default() };
                 let view = View { page, ..View::new(screen) };
                 let started = Instant::now();
