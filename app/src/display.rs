@@ -1,11 +1,12 @@
 //! Windows' monitors. Also undoes what Windows does to them by itself when a device comes or goes:
-//! Duplicate, or the device's size on the main screen.
-use crate::{desk::{SCALES, Screen}, engine::Device};
+//! Duplicate, the device's size on the main screen, a laptop's screen that lights up, or another main screen.
+use crate::{desk::{SCALES, Screen}, engine::Device, keep::{Fix, Keeper, Point, Seen, Spot}, system};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use windows::{
     Win32::{
         Devices::Display::*,
-        Foundation::{ERROR_SUCCESS, LPARAM, RECT},
+        Foundation::{ERROR_SUCCESS, LPARAM, POINTL, RECT},
         Graphics::Gdi::*,
         UI::{
             HiDpi::{GetDpiForMonitor, MDT_RAW_DPI},
@@ -17,14 +18,32 @@ use windows::{
 
 /// Windows and the engine rearrange the screens for this long after a change.
 const CHANGING: Duration = Duration::from_secs(15);
+/// The device the user made the main screen, and where each device's screen was.
+const KEPT: &str = "screens-kept";
+/// The engine's monitors have its own maker's code.
+const ENGINE: &str = "#RBY";
 
-#[derive(Default)]
 pub struct Guard {
     connected: Vec<String>,
     changed: Option<Instant>,
     /// The user's own choice, read while nothing was changing.
     duplicate: bool,
-    main: Option<DEVMODEW>,
+    /// The main screen and its mode.
+    main: Option<(String, DEVMODEW)>,
+    keeper: Keeper,
+    saved: Value,
+}
+
+impl Default for Guard {
+    fn default() -> Self {
+        let saved: Value = serde_json::from_str(&system::setting(KEPT)).unwrap_or_default();
+        let place = |(id, at): (&String, &Value)| {
+            Some((id.clone(), (at[0].as_i64()?.try_into().ok()?, at[1].as_i64()?.try_into().ok()?)))
+        };
+        let places = saved["places"].as_object().into_iter().flatten().filter_map(place).collect();
+        let keeper = Keeper::new(saved["main"].as_str().map(Into::into), places);
+        Self { connected: vec![], changed: None, duplicate: false, main: None, keeper, saved }
+    }
 }
 
 impl Guard {
@@ -34,49 +53,141 @@ impl Guard {
             self.connected = connected;
             self.changed = Some(now);
         }
-        if self.changed.is_some_and(|at| now.duration_since(at) < CHANGING) {
+        if self.changing(now) {
             return (duplicate || resized) && !self.duplicate;
         }
         self.duplicate = duplicate;
         false
     }
 
-    pub fn check(&mut self, connected: Vec<String>) {
-        let duplicate = is_duplicate();
+    fn changing(&self, now: Instant) -> bool {
+        self.changed.is_some_and(|at| now.duration_since(at) < CHANGING)
+    }
+
+    pub fn check(&mut self, devices: &[Device]) {
+        let mut connected: Vec<_> = devices.iter().filter(|d| d.is_screen()).map(|d| d.id.clone()).collect();
+        // Windows can show the engine's monitor before the engine tells of the device.
+        connected.extend(paths().iter().map(|p| target(p).1).filter(|path| path.contains(ENGINE)));
+        connected.sort();
+        let (duplicate, now) = (is_duplicate(), Instant::now());
         let mode = main_mode(ENUM_CURRENT_SETTINGS);
         // A size the user picks is also the saved one; a game's own size was there before the change.
-        let resized = [self.main, main_mode(ENUM_REGISTRY_SETTINGS)]
+        let mut screens = seen(devices);
+        let main = screens.iter().flat_map(|s| &s.on).find(|s| s.at == (0, 0)).map(|s| s.id.clone()).unwrap_or_default();
+        let usual = self.main.as_ref().filter(|(id, _)| *id == main).map(|(_, mode)| *mode);
+        let resized = [usual, main_mode(ENUM_REGISTRY_SETTINGS)]
             .iter()
             .all(|usual| matches!((usual, &mode), (Some(a), Some(b)) if size(a) != size(b)));
-        if self.surprise(connected, duplicate, resized, Instant::now()) {
+        if self.surprise(connected, duplicate, resized, now) {
             if duplicate {
                 extend();
             }
-            if let Some(mode) = &self.main {
-                restore_main(mode);
+            if let Some(mode) = usual.filter(|_| resized) {
+                restore_main(&mode);
             }
-        } else if !duplicate && mode.is_some() {
-            self.main = mode;
+            screens = seen(devices);
+        } else if let Some(mode) = mode.filter(|_| !duplicate) {
+            self.main = Some((main, mode));
+        }
+        // Which screen is which can't be told while two show one picture.
+        if let Some(screens) = screens.filter(|_| !is_duplicate()) {
+            self.keep(&screens, now);
+        }
+    }
+
+    fn keep(&mut self, seen: &Seen, now: Instant) {
+        match self.keeper.check(seen, self.changing(now), now) {
+            Some(Fix::Light) => extend(),
+            Some(Fix::Arrange(screens)) => arrange(&screens),
+            None => {}
+        }
+        let places = self.keeper.places.iter().filter(|(id, _)| !id.contains(ENGINE)).map(|(id, (x, y))| (id.clone(), json!([x, y])));
+        let kept = json!({"main": self.keeper.chosen.as_ref().filter(|id| !id.contains(ENGINE)), "places": places.collect::<serde_json::Map<_, _>>()});
+        if kept != self.saved {
+            system::set_setting(KEPT, &kept.to_string());
+            self.saved = kept;
         }
     }
 }
 
 /// How Windows leads its pictures to the monitors that are on.
 fn paths() -> Vec<DISPLAYCONFIG_PATH_INFO> {
+    config(QDC_ONLY_ACTIVE_PATHS).0
+}
+
+fn config(which: QUERY_DISPLAY_CONFIG_FLAGS) -> (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>) {
     unsafe {
         let (mut paths, mut modes) = (0, 0);
-        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes) != ERROR_SUCCESS {
-            return vec![];
+        if GetDisplayConfigBufferSizes(which, &mut paths, &mut modes) != ERROR_SUCCESS {
+            return (vec![], vec![]);
         }
         let mut path = vec![DISPLAYCONFIG_PATH_INFO::default(); paths as usize];
         let mut mode = vec![DISPLAYCONFIG_MODE_INFO::default(); modes as usize];
-        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut paths, path.as_mut_ptr(), &mut modes, mode.as_mut_ptr(), None)
+        if QueryDisplayConfig(which, &mut paths, path.as_mut_ptr(), &mut modes, mode.as_mut_ptr(), None)
             != ERROR_SUCCESS
         {
-            return vec![];
+            return (vec![], vec![]);
         }
         path.truncate(paths as usize);
-        path
+        mode.truncate(modes as usize);
+        (path, mode)
+    }
+}
+
+/// The index in the modes of where a path's picture is, if it has one.
+fn place(path: &DISPLAYCONFIG_PATH_INFO, modes: &[DISPLAYCONFIG_MODE_INFO]) -> Option<usize> {
+    let i = unsafe { path.sourceInfo.Anonymous.modeInfoIdx } as usize;
+    (modes.get(i)?.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE).then_some(i)
+}
+
+/// The screens that are on, with their places, and those that are plugged in but dark.
+fn seen(devices: &[Device]) -> Option<Seen> {
+    let (paths, modes) = config(QDC_ONLY_ACTIVE_PATHS);
+    let mut devices: Vec<_> = devices.iter().filter(|d| d.is_screen()).collect();
+    let mut all = Seen::default();
+    for p in &paths {
+        let mode = unsafe { modes[place(p, &modes)?].Anonymous.sourceMode };
+        let (path, device) = (target(p).1, target(p).1.contains(ENGINE));
+        let mut id = path.clone();
+        if device && let Some(i) = devices.iter().position(|d| d.monitor == (mode.width, mode.height)) {
+            id = devices.remove(i).id.clone();
+        }
+        all.on.push(Spot { id, path, device, at: (mode.position.x, mode.position.y) });
+    }
+    let dark = config(QDC_ALL_PATHS).0;
+    let dark = dark.iter().filter(|p| p.targetInfo.targetAvailable.as_bool());
+    let key = |p: &DISPLAYCONFIG_PATH_INFO| (p.targetInfo.adapterId.HighPart, p.targetInfo.adapterId.LowPart, p.targetInfo.id);
+    // Every way to reach a monitor is listed; its name is asked once.
+    let mut known: Vec<_> = paths.iter().map(key).collect();
+    for p in dark {
+        if !known.contains(&key(p)) {
+            known.push(key(p));
+            all.off.push(target(p).1);
+        }
+    }
+    Some(all)
+}
+
+/// Leaves only these screens on, at these places. Windows closes gaps itself, and remembers it for these screens.
+fn arrange(screens: &[(String, Point)]) {
+    let (paths, modes) = config(QDC_ONLY_ACTIVE_PATHS);
+    let (mut kept, mut used) = (vec![], vec![]);
+    for mut p in paths {
+        let path = target(&p).1;
+        let Some((_, at)) = screens.iter().find(|(s, _)| *s == path) else { continue };
+        let Some(i) = place(&p, &modes) else { return };
+        let Some(glass) = modes.get(unsafe { p.targetInfo.Anonymous.modeInfoIdx } as usize) else { return };
+        let mut picture = modes[i];
+        picture.Anonymous.sourceMode.position = POINTL { x: at.0, y: at.1 };
+        p.sourceInfo.Anonymous.modeInfoIdx = used.len() as u32;
+        p.targetInfo.Anonymous.modeInfoIdx = used.len() as u32 + 1;
+        used.extend([picture, *glass]);
+        kept.push(p);
+    }
+    // One left meanwhile: look again first.
+    if kept.len() == screens.len() {
+        let how = SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_SAVE_TO_DATABASE;
+        unsafe { SetDisplayConfig(Some(&kept), Some(&used), how) };
     }
 }
 
@@ -164,8 +275,7 @@ pub fn screens(devices: &[Device]) -> Vec<Screen> {
             told: (40..=400).contains(&density).then(|| pixels.0.hypot(pixels.1) / f64::from(density)),
             ..Screen::default()
         };
-        // The engine's monitors have its own maker's code.
-        if path.contains("#RBY") {
+        if path.contains(ENGINE) {
             // shortcut: two devices of one size may be swapped, until the engine tells whose monitor it is.
             let size = (width as u32, height as u32);
             let Some(i) = devices.iter().position(|d| d.monitor == size) else { return vec![] };
@@ -247,6 +357,15 @@ fn restore_main(mode: &DEVMODEW) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Reads only.
+    #[test]
+    #[ignore]
+    fn windows_tells_the_screens() {
+        let started = Instant::now();
+        let seen = seen(&[]).unwrap();
+        println!("on {:?}, dark {:?}, in {:?}", seen.on, seen.off, started.elapsed());
+    }
 
     #[test]
     fn only_a_duplicate_nobody_chose_is_undone() {

@@ -62,7 +62,7 @@ fn worker() {
                     let follow = system::setting(desk::ON) == "on";
                     let screens = if follow { display::screens(&devices) } else { vec![] };
                     cursor::set_desk(Desk::new(&screens, &desk::places(&screens)));
-                    guard.check(devices.iter().filter(|d| d.is_screen()).map(|d| d.id.clone()).collect());
+                    guard.check(&devices);
                 }
                 // Stopped or being replaced: start and set it up again.
                 Err(_) => {

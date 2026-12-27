@@ -12,6 +12,7 @@ mod extras;
 mod front;
 mod hotspot;
 mod install;
+mod keep;
 mod look;
 mod media;
 mod mic;
