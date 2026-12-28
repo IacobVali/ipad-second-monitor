@@ -404,7 +404,7 @@ No OBS
 Kein OBS
 
 Not recording
-Keine Aufnahme
+Aufnahme aus
 
 No such scene
 Szene fehlt
@@ -635,7 +635,7 @@ On battery
 Im Akkubetrieb
 
 Tap again
-Noch mal tippen
+Noch mal?
 
 Nothing playing
 Es läuft nichts
@@ -662,22 +662,22 @@ Next speaker
 Nächster Lautsprecher
 
 No display
-Kein Bildschirm
+Kein Display
 
 Not on yet
-Noch nicht an
+Noch aus
 
 Only screen
-Einziger Bildschirm
+Nur dieser
 
 Not there
 Nicht da
 
 No speaker
-Kein Lautsprecher
+Keiner da
 
 No mic
-Kein Mikrofon
+Kein Mikro
 
 Windows didn't change the screen
 Windows hat den Bildschirm nicht umgeschaltet

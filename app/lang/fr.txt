@@ -404,7 +404,7 @@ No OBS
 Pas d'OBS
 
 Not recording
-Pas d'enregistrement
+À l'arrêt
 
 No such scene
 Scène absente
@@ -635,7 +635,7 @@ On battery
 Sur batterie
 
 Tap again
-Touchez encore
+Confirmer ?
 
 Nothing playing
 Rien en lecture
@@ -665,16 +665,16 @@ No display
 Pas d'écran
 
 Not on yet
-Pas encore actif
+En attente
 
 Only screen
-Seul écran
+Écran unique
 
 Not there
 Absent ici
 
 No speaker
-Pas de haut-parleur
+Aucun
 
 No mic
 Pas de micro

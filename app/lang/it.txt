@@ -665,19 +665,19 @@ No display
 Nessuno schermo
 
 Not on yet
-Non ancora attivo
+In attesa
 
 Only screen
-Unico schermo
+Solo questo
 
 Not there
 Non c'è
 
 No speaker
-Nessun altoparlante
+Nessuno
 
 No mic
-Nessun microfono
+Non c'è
 
 Windows didn't change the screen
 Windows non ha cambiato lo schermo

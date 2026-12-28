@@ -404,10 +404,10 @@ No OBS
 Sin OBS
 
 Not recording
-No está grabando
+Sin grabar
 
 No such scene
-No hay tal escena
+No existe
 
 OBS isn't connected
 OBS no está conectado
@@ -635,7 +635,7 @@ On battery
 Con batería
 
 Tap again
-Toca otra vez
+Otra vez
 
 Nothing playing
 No suena nada
@@ -665,16 +665,16 @@ No display
 Sin pantalla
 
 Not on yet
-Aún no activo
+En espera
 
 Only screen
-Única pantalla
+Solo esta
 
 Not there
 No existe
 
 No speaker
-Sin altavoz
+Ninguno
 
 No mic
 Sin micrófono

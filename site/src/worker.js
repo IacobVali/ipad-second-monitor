@@ -7,6 +7,9 @@ import { mustPay } from "./bots.js";
 
 const app = new Hono();
 
+// Before the fee, so nobody pays for being sent on.
+app.get("/:language{[a-z][a-z]}", (c) => c.redirect(c.req.path + "/", 301));
+
 app.use("*", (c, next) => {
   // The fee is for a page, not again for each picture on it, nor for the files that tell bots what is here.
   if (!mustPay(c.req.raw.headers) || /\.(css|webp|txt|xml)$/.test(c.req.path)) return next();

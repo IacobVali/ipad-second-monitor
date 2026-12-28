@@ -1,0 +1,227 @@
+Second Screen: use an iPad or Android tablet as a Windows monitor
+Second Screen: folosește un iPad sau o tabletă Android ca monitor Windows
+
+Free, open source Windows app that turns an iPad, iPhone or Android tablet into an extra monitor over Wi-Fi, with sound, volume sliders and your own shortcut buttons.
+Aplicație Windows gratuită, cu sursă deschisă, care face dintr-un iPad, iPhone sau o tabletă Android un monitor în plus prin Wi-Fi, cu sunet, glisoare de volum și butoanele tale.
+
+Second Screen
+Second Screen
+
+Your tablet as a Windows monitor, with sound and music controls. Free and open source.
+Tableta ta ca monitor Windows, cu sunet și comenzi pentru muzică. Gratuit și cu sursă deschisă.
+
+Set up
+Configurare
+
+Support
+Susține
+
+The tablet on your desk is a monitor.
+Tableta de pe birou este un monitor.
+
+Second Screen adds your iPad, iPhone or Android device to Windows as a real extra display, over Wi-Fi. Sound and music controls come along.
+Second Screen adaugă iPad-ul, iPhone-ul sau dispozitivul Android la Windows ca un ecran în plus adevărat, prin Wi-Fi. Vin și sunetul, și comenzile pentru muzică.
+
+Download for Windows
+Descarcă pentru Windows
+
+See the source
+Vezi codul sursă
+
+Free and open source. Windows 11, or 10 22H2, with an NVIDIA or AMD graphics card.
+Gratuit și cu sursă deschisă. Windows 11 sau 10 22H2, cu placă video NVIDIA sau AMD.
+
+A tablet showing a Windows desktop with music and volume controls along one edge
+O tabletă care arată un desktop Windows, cu comenzi pentru muzică și volum pe o margine
+
+Put the controls where you like
+Pune comenzile unde vrei
+
+Bottom
+Jos
+
+Top
+Sus
+
+Left
+Stânga
+
+Right
+Dreapta
+
+Pictures
+Imagini
+
+A laptop with a video call beside a tablet that shows notes and a chart, with music and volume controls below them
+Un laptop cu un apel video lângă o tabletă cu notițe și un grafic, cu comenzi pentru muzică și volum sub ele
+
+The tablet is a monitor of its own, with the controls along one edge.
+Tableta este un monitor separat, cu comenzile pe o margine.
+
+A tablet showing an album cover, play buttons and four volume sliders
+O tabletă care arată o copertă de album, butoane de redare și patru glisoare de volum
+
+Music and a volume slider for each program.
+Muzică și un glisor de volum pentru fiecare program.
+
+A tablet showing a grid of buttons for apps, shortcuts and a website
+O tabletă care arată o grilă de butoane pentru aplicații, scurtături și un site
+
+Your own buttons for apps, shortcuts and websites.
+Butoanele tale pentru aplicații, scurtături și site-uri.
+
+Illustrations with example apps and music.
+Ilustrații cu aplicații și muzică de exemplu.
+
+What it does
+Ce face
+
+A monitor for each device
+Un monitor pentru fiecare dispozitiv
+
+Several at once, each at its own full resolution. A monitor appears when the device connects and goes away when it leaves.
+Mai multe deodată, fiecare la rezoluția lui întreagă. Monitorul apare când dispozitivul se conectează și dispare când pleacă.
+
+Screens in their real size
+Ecrane la mărimea lor reală
+
+Give each screen's size in inches and where it stands on your desk. The mouse crosses only where the screens really meet, at the same speed on all of them.
+Dă mărimea fiecărui ecran în inchi și locul lui pe birou. Mouse-ul trece doar pe unde ecranele se ating de fapt, la aceeași viteză pe toate.
+
+Text that matches
+Text care se potrivește
+
+The app suggests a text size for the tablet so words are about as big as on your monitor. Try it, then keep it or go back.
+Aplicația propune o mărime a textului pentru tabletă, ca literele să fie cam la fel de mari ca pe monitor. Încearc-o, apoi păstreaz-o sau revino.
+
+Sound on the device you pick
+Sunet pe dispozitivul ales de tine
+
+Play the PC's sound on the tablet, on the phone, on the headphones paired with it, or on the PC.
+Redă sunetul PC-ului pe tabletă, pe telefon, în căștile conectate la el sau pe PC.
+
+Music and volume under your finger
+Muzica și volumul sub degetul tău
+
+Cover, play and skip, and a slider for each program. Tap a program's icon to mute it.
+Copertă, redare, salt și un glisor pentru fiecare program. Atinge pictograma unui program ca să-i oprești sunetul.
+
+Your own pages of buttons
+Paginile tale de butoane
+
+Open apps, websites and files, or press shortcuts on the PC. One button can do up to 10 things in order. You choose the grid, colors and icons.
+Deschide aplicații, site-uri și fișiere sau apasă scurtături pe PC. Un buton poate face până la 10 lucruri la rând. Tu alegi grila, culorile și pictogramele.
+
+Pages that follow the program
+Pagini care urmează programul
+
+Link a page to a program and it shows while you use that program. Leave, and the page from before comes back.
+Leagă o pagină de un program și ea apare cât timp îl folosești. Când ieși, revine pagina de dinainte.
+
+Mute the microphone everywhere
+Oprește microfonul peste tot
+
+One button for every program at once. Optional mute and deafen buttons for Discord and TeamSpeak 3 show up while those are open.
+Un buton pentru toate programele deodată. Butoanele opționale pentru microfon și sunet în Discord și TeamSpeak 3 apar cât timp acestea sunt deschise.
+
+Timers
+Cronometre
+
+Count down on their button, then ring where the PC's sound plays, even if the tablet has disconnected.
+Numără înapoi pe butonul lor, apoi sună unde se aude sunetul PC-ului, chiar dacă tableta s-a deconectat.
+
+Your mouse stays put
+Mouse-ul rămâne pe loc
+
+Tapping the tablet works like a touchscreen. The pointer stays where you left it in nearly every program.
+Atingerile pe tabletă merg ca pe un ecran tactil. În aproape orice program, cursorul rămâne unde l-ai lăsat.
+
+Works away from home
+Merge și departe de casă
+
+When the Wi-Fi keeps devices apart, the app turns on the laptop's own hotspot.
+Când Wi-Fi-ul ține dispozitivele separate, aplicația pornește hotspotul laptopului.
+
+Home and Away
+Acasă și Plecat
+
+Each remembers the hotspot, where the sound plays and how the controls look. Switch with one click.
+Fiecare ține minte hotspotul, unde se aude sunetul și cum arată comenzile. Le schimbi cu un clic.
+
+Switches on the tablet
+Comutatoare pe tabletă
+
+Send the window you're using to the tablet, move the sound there, change speakers or turn off the laptop's screen, without going to the PC.
+Trimite pe tabletă fereastra pe care o folosești, mută sunetul acolo, schimbă difuzoarele sau oprește ecranul laptopului, fără să mergi la PC.
+
+Windows go back to their place
+Ferestrele revin la locul lor
+
+Choose programs, and their windows return to the tablet when it connects, to the spot where they were.
+Alege programe, iar ferestrele lor revin pe tabletă când se conectează, exact unde erau.
+
+Your main screen stays the main one
+Ecranul principal rămâne principal
+
+Connecting a tablet doesn't change which screen is the main one, and a laptop screen you turned off stays off.
+Conectarea unei tablete nu schimbă ecranul principal, iar ecranul laptopului, dacă l-ai oprit, rămâne oprit.
+
+Your PC at a glance
+PC-ul tău dintr-o privire
+
+An optional page shows the processor, graphics, memory, network and battery. They're measured only while you look at it.
+O pagină opțională arată procesorul, placa video, memoria, rețeaua și bateria. Sunt măsurate doar cât timp te uiți la ea.
+
+Buttons for OBS
+Butoane pentru OBS
+
+Record, stream, pause and change scenes from the tablet.
+Înregistrează, transmite, pune pauză și schimbă scenele de pe tabletă.
+
+In your language
+În limba ta
+
+English, Romanian, German, French, Spanish and Italian. The app follows Windows, or the language you choose.
+Engleză, română, germană, franceză, spaniolă și italiană. Aplicația urmează Windows sau limba aleasă de tine.
+
+Your setup in a file
+Configurarea ta într-un fișier
+
+Take your pages and settings to another PC, or give one page to a friend.
+Ia paginile și setările pe alt PC sau dă o pagină unui prieten.
+
+Open the app on your PC
+Deschide aplicația pe PC
+
+Click <strong>Install what's missing</strong> and say yes to Windows. The app isn't signed, so Windows may warn you first: choose <strong>More info</strong>, then <strong>Run anyway</strong>.
+Apasă <strong>Instalează ce lipsește</strong> și acceptă în Windows. Aplicația nu este semnată, așa că Windows te poate avertiza întâi: alege <strong>Mai multe informații</strong>, apoi <strong>Executare oricum</strong>.
+
+Get Moonlight on the device
+Ia Moonlight pe dispozitiv
+
+<a href="https://moonlight-stream.org">Moonlight</a> is a separate free app for iPad, iPhone and Android. Point the camera at the code in Second Screen to get it, then add the address that Second Screen shows you.
+<a href="https://moonlight-stream.org">Moonlight</a> este o aplicație gratuită separată pentru iPad, iPhone și Android. Îndreaptă camera spre codul din Second Screen ca s-o iei, apoi adaugă adresa pe care ți-o arată Second Screen.
+
+Type the PIN and pick a screen
+Scrie codul PIN și alege un ecran
+
+Choose an extra display, only the controls, or both together.
+Alege un ecran în plus, doar comenzile sau amândouă împreună.
+
+Support the project
+Susține proiectul
+
+Second Screen is free. If it's useful to you, you can help pay for the time that goes into it.
+Second Screen este gratuit. Dacă îți este util, poți ajuta la plata timpului investit în el.
+
+<a class="button" href="/support">Support on GitHub</a>
+<a class="button" href="/support">Susține pe GitHub</a>
+
+Bots and AI agents pay
+Boții și agenții AI plătesc
+
+People read this page for free. Programs pay $0.01 in USDC for each page, automatically through <a href="https://www.x402.org">x402</a>.
+Oamenii citesc această pagină gratuit. Programele plătesc 0,01 $ în USDC pentru fiecare pagină, automat, prin <a href="https://www.x402.org">x402</a>.
+
+GPL-3.0. Built on <a href="https://github.com/RamazanKara/Rubylight">Rubylight</a> and <a href="https://vb-audio.com/Cable/">VB-CABLE</a>. Not affiliated with Moonlight, Discord, TeamSpeak, Apple or Microsoft.
+GPL-3.0. Construit pe <a href="https://github.com/RamazanKara/Rubylight">Rubylight</a> și <a href="https://vb-audio.com/Cable/">VB-CABLE</a>. Fără legătură cu Moonlight, Discord, TeamSpeak, Apple sau Microsoft.

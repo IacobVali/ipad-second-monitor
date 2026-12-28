@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test src/*.test.js",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "build": "node src/pages.js",
+    "deploy": "node src/pages.js && wrangler deploy"
   },
   "dependencies": {
     "@x402/core": "^2.35.0",

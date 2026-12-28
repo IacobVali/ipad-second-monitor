@@ -1,0 +1,227 @@
+Second Screen: use an iPad or Android tablet as a Windows monitor
+Second Screen: usa un iPad o un tablet Android come monitor Windows
+
+Free, open source Windows app that turns an iPad, iPhone or Android tablet into an extra monitor over Wi-Fi, with sound, volume sliders and your own shortcut buttons.
+App Windows gratuita e open source che trasforma un iPad, un iPhone o un tablet Android in un monitor in più via Wi-Fi, con audio, cursori del volume e i tuoi pulsanti.
+
+Second Screen
+Second Screen
+
+Your tablet as a Windows monitor, with sound and music controls. Free and open source.
+Il tuo tablet come monitor Windows, con audio e controlli per la musica. Gratis e open source.
+
+Set up
+Configura
+
+Support
+Sostieni
+
+The tablet on your desk is a monitor.
+Il tablet sulla tua scrivania è un monitor.
+
+Second Screen adds your iPad, iPhone or Android device to Windows as a real extra display, over Wi-Fi. Sound and music controls come along.
+Second Screen aggiunge il tuo iPad, iPhone o dispositivo Android a Windows come un vero schermo in più, via Wi-Fi. Con l'audio e i controlli per la musica.
+
+Download for Windows
+Scarica per Windows
+
+See the source
+Vedi il codice
+
+Free and open source. Windows 11, or 10 22H2, with an NVIDIA or AMD graphics card.
+Gratis e open source. Windows 11, o 10 22H2, con una scheda grafica NVIDIA o AMD.
+
+A tablet showing a Windows desktop with music and volume controls along one edge
+Un tablet che mostra un desktop Windows con i controlli di musica e volume lungo un bordo
+
+Put the controls where you like
+Metti i controlli dove vuoi
+
+Bottom
+In basso
+
+Top
+In alto
+
+Left
+A sinistra
+
+Right
+A destra
+
+Pictures
+Immagini
+
+A laptop with a video call beside a tablet that shows notes and a chart, with music and volume controls below them
+Un portatile con una videochiamata accanto a un tablet con appunti e un grafico, con i controlli di musica e volume sotto
+
+The tablet is a monitor of its own, with the controls along one edge.
+Il tablet è un monitor a sé, con i controlli lungo un bordo.
+
+A tablet showing an album cover, play buttons and four volume sliders
+Un tablet che mostra la copertina di un album, i pulsanti di riproduzione e quattro cursori del volume
+
+Music and a volume slider for each program.
+La musica, e un cursore del volume per ogni programma.
+
+A tablet showing a grid of buttons for apps, shortcuts and a website
+Un tablet che mostra una griglia di pulsanti per app, scorciatoie e un sito
+
+Your own buttons for apps, shortcuts and websites.
+I tuoi pulsanti per app, scorciatoie e siti.
+
+Illustrations with example apps and music.
+Illustrazioni con app e musica di esempio.
+
+What it does
+Che cosa fa
+
+A monitor for each device
+Un monitor per ogni dispositivo
+
+Several at once, each at its own full resolution. A monitor appears when the device connects and goes away when it leaves.
+Più di uno alla volta, ognuno alla sua piena risoluzione. Il monitor compare quando il dispositivo si collega e scompare quando se ne va.
+
+Screens in their real size
+Schermi nella loro dimensione reale
+
+Give each screen's size in inches and where it stands on your desk. The mouse crosses only where the screens really meet, at the same speed on all of them.
+Indica la dimensione di ogni schermo in pollici e dove si trova sulla scrivania. Il mouse passa solo dove gli schermi si toccano davvero, alla stessa velocità su tutti.
+
+Text that matches
+Testo in proporzione
+
+The app suggests a text size for the tablet so words are about as big as on your monitor. Try it, then keep it or go back.
+L'app propone una dimensione del testo per il tablet, così le parole sono grandi circa come sul monitor. Provala, poi mantienila o torna indietro.
+
+Sound on the device you pick
+L'audio sul dispositivo che scegli
+
+Play the PC's sound on the tablet, on the phone, on the headphones paired with it, or on the PC.
+Ascolta l'audio del PC sul tablet, sul telefono, nelle cuffie abbinate o sul PC.
+
+Music and volume under your finger
+Musica e volume sotto il dito
+
+Cover, play and skip, and a slider for each program. Tap a program's icon to mute it.
+Copertina, riproduzione, salto, e un cursore per ogni programma. Tocca l'icona di un programma per disattivarne l'audio.
+
+Your own pages of buttons
+Le tue pagine di pulsanti
+
+Open apps, websites and files, or press shortcuts on the PC. One button can do up to 10 things in order. You choose the grid, colors and icons.
+Apri app, siti e file, o premi scorciatoie sul PC. Un pulsante può fare fino a 10 cose di seguito. Scegli tu griglia, colori e icone.
+
+Pages that follow the program
+Pagine che seguono il programma
+
+Link a page to a program and it shows while you use that program. Leave, and the page from before comes back.
+Collega una pagina a un programma e comparirà mentre lo usi. Quando esci, torna la pagina di prima.
+
+Mute the microphone everywhere
+Disattiva il microfono ovunque
+
+One button for every program at once. Optional mute and deafen buttons for Discord and TeamSpeak 3 show up while those are open.
+Un pulsante per tutti i programmi insieme. I pulsanti facoltativi per microfono e audio di Discord e TeamSpeak 3 compaiono quando sono aperti.
+
+Timers
+Timer
+
+Count down on their button, then ring where the PC's sound plays, even if the tablet has disconnected.
+Contano alla rovescia sul loro pulsante, poi suonano dove suona il PC, anche se il tablet si è scollegato.
+
+Your mouse stays put
+Il mouse resta dov'è
+
+Tapping the tablet works like a touchscreen. The pointer stays where you left it in nearly every program.
+Toccare il tablet funziona come su un touchscreen. In quasi tutti i programmi il puntatore resta dove l'hai lasciato.
+
+Works away from home
+Funziona anche fuori casa
+
+When the Wi-Fi keeps devices apart, the app turns on the laptop's own hotspot.
+Quando il Wi-Fi tiene separati i dispositivi, l'app accende l'hotspot del portatile.
+
+Home and Away
+Casa e Fuori
+
+Each remembers the hotspot, where the sound plays and how the controls look. Switch with one click.
+Ognuno ricorda l'hotspot, dove suona l'audio e l'aspetto dei controlli. Cambi con un clic.
+
+Switches on the tablet
+Interruttori sul tablet
+
+Send the window you're using to the tablet, move the sound there, change speakers or turn off the laptop's screen, without going to the PC.
+Manda sul tablet la finestra che stai usando, sposta lì l'audio, cambia altoparlante o spegni lo schermo del portatile, senza andare al PC.
+
+Windows go back to their place
+Le finestre tornano al loro posto
+
+Choose programs, and their windows return to the tablet when it connects, to the spot where they were.
+Scegli i programmi, e le loro finestre tornano sul tablet quando si collega, proprio dov'erano.
+
+Your main screen stays the main one
+Lo schermo principale resta tale
+
+Connecting a tablet doesn't change which screen is the main one, and a laptop screen you turned off stays off.
+Collegare un tablet non cambia lo schermo principale, e lo schermo del portatile, se l'hai spento, resta spento.
+
+Your PC at a glance
+Il tuo PC a colpo d'occhio
+
+An optional page shows the processor, graphics, memory, network and battery. They're measured only while you look at it.
+Una pagina facoltativa mostra processore, grafica, memoria, rete e batteria. Sono misurati solo mentre la guardi.
+
+Buttons for OBS
+Pulsanti per OBS
+
+Record, stream, pause and change scenes from the tablet.
+Registra, trasmetti, metti in pausa e cambia scena dal tablet.
+
+In your language
+Nella tua lingua
+
+English, Romanian, German, French, Spanish and Italian. The app follows Windows, or the language you choose.
+Inglese, rumeno, tedesco, francese, spagnolo e italiano. L'app segue Windows, o la lingua che scegli.
+
+Your setup in a file
+La tua configurazione in un file
+
+Take your pages and settings to another PC, or give one page to a friend.
+Porta le tue pagine e impostazioni su un altro PC, o dai una pagina a un amico.
+
+Open the app on your PC
+Apri l'app sul PC
+
+Click <strong>Install what's missing</strong> and say yes to Windows. The app isn't signed, so Windows may warn you first: choose <strong>More info</strong>, then <strong>Run anyway</strong>.
+Fai clic su <strong>Installa quello che manca</strong> e accetta in Windows. L'app non è firmata, quindi Windows può avvisarti prima: scegli <strong>Ulteriori informazioni</strong>, poi <strong>Esegui comunque</strong>.
+
+Get Moonlight on the device
+Scarica Moonlight sul dispositivo
+
+<a href="https://moonlight-stream.org">Moonlight</a> is a separate free app for iPad, iPhone and Android. Point the camera at the code in Second Screen to get it, then add the address that Second Screen shows you.
+<a href="https://moonlight-stream.org">Moonlight</a> è un'app gratuita a parte per iPad, iPhone e Android. Inquadra il codice in Second Screen per scaricarla, poi aggiungi l'indirizzo che Second Screen ti mostra.
+
+Type the PIN and pick a screen
+Scrivi il PIN e scegli uno schermo
+
+Choose an extra display, only the controls, or both together.
+Scegli uno schermo in più, solo i controlli, o entrambi insieme.
+
+Support the project
+Sostieni il progetto
+
+Second Screen is free. If it's useful to you, you can help pay for the time that goes into it.
+Second Screen è gratis. Se ti è utile, puoi aiutare a pagare il tempo che richiede.
+
+<a class="button" href="/support">Support on GitHub</a>
+<a class="button" href="/support">Sostieni su GitHub</a>
+
+Bots and AI agents pay
+I bot e gli agenti IA pagano
+
+People read this page for free. Programs pay $0.01 in USDC for each page, automatically through <a href="https://www.x402.org">x402</a>.
+Le persone leggono questa pagina gratis. I programmi pagano 0,01 $ in USDC per ogni pagina, automaticamente, con <a href="https://www.x402.org">x402</a>.
+
+GPL-3.0. Built on <a href="https://github.com/RamazanKara/Rubylight">Rubylight</a> and <a href="https://vb-audio.com/Cable/">VB-CABLE</a>. Not affiliated with Moonlight, Discord, TeamSpeak, Apple or Microsoft.
+GPL-3.0. Basato su <a href="https://github.com/RamazanKara/Rubylight">Rubylight</a> e <a href="https://vb-audio.com/Cable/">VB-CABLE</a>. Nessun legame con Moonlight, Discord, TeamSpeak, Apple o Microsoft.

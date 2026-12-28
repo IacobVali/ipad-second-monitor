@@ -404,10 +404,10 @@ No OBS
 Fără OBS
 
 Not recording
-Nu înregistrează
+Fără înreg.
 
 No such scene
-Scenă inexistentă
+Lipsește
 
 OBS isn't connected
 OBS nu este conectat
@@ -635,7 +635,7 @@ On battery
 Pe baterie
 
 Tap again
-Atinge din nou
+Încă o dată
 
 Nothing playing
 Nu se redă nimic
@@ -665,19 +665,19 @@ No display
 Fără ecran
 
 Not on yet
-Încă nepornit
+Pornește…
 
 Only screen
-Singurul ecran
+Doar acesta
 
 Not there
 Nu există
 
 No speaker
-Fără difuzor
+Niciunul
 
 No mic
-Fără microfon
+Lipsește
 
 Windows didn't change the screen
 Windows nu a schimbat ecranul

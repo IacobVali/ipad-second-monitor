@@ -12,9 +12,16 @@ h3 { font-size: 1.1rem; font-weight: 600; }
 
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px 24px; padding: 22px 0; flex-wrap: wrap; }
 .bar a { color: var(--text); text-decoration: none; }
-.bar nav { display: flex; gap: 24px; }
+.bar nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .bar nav a { color: var(--soft); padding: 6px 0; }
 .bar nav a:hover { color: var(--text); }
+.languages { position: relative; }
+.languages summary { cursor: pointer; padding: 6px 0; color: var(--soft); }
+.languages summary:hover { color: var(--text); }
+.languages div { position: absolute; right: 0; z-index: 1; display: grid; min-width: 150px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.bar .languages a { padding: 8px 12px; border-radius: 6px; }
+.bar .languages a:hover { background: var(--line); }
+.languages [aria-current] { font-weight: 600; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .brand svg { width: 28px; }
 
