@@ -390,7 +390,7 @@ impl Strips {
     }
 
     fn look(&mut self) {
-        self.track = media::track().unwrap_or_default();
+        self.track = media::track();
         if let Ok(volumes) = media::volumes() {
             let hidden = system::setting(media::HIDDEN);
             let hidden = |key: &str| hidden.split('|').any(|name| name == media::file(key));
@@ -455,7 +455,7 @@ impl Strips {
                     }
                     Hit::Tile(i) => Press::Tile(i),
                     Hit::Button(button) => {
-                        let _ = media::press(button);
+                        media::press(button);
                         if button == Button::Play {
                             self.track.playing = !self.track.playing;
                         }
@@ -1105,7 +1105,7 @@ mod tests {
     #[test]
     #[ignore]
     fn pictures_to_look_at() {
-        let (track, volumes) = (media::track().unwrap_or_default(), media::examples());
+        let (track, volumes) = (media::track(), media::examples());
         let extra = |kind, program: &str, muted| Extra { kind, program: program.into(), muted };
         let extras = [
             extra(Kind::DiscordMic, r"C:\Windows\explorer.exe", None),

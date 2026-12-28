@@ -1,5 +1,5 @@
 //! Draws the controls into a picture in memory, without using the graphics card.
-use crate::media::{self, Button, Track};
+use crate::media::{Button, Track};
 use std::collections::HashMap;
 use windows::{
     Win32::{
@@ -230,11 +230,10 @@ impl Painter {
     }
 
     /// The album's cover. A video's preview is wide, not square: that gets the placeholder.
-    fn read_cover(&self, side: f32) -> Result<Option<IWICBitmapSource>> {
-        let bytes = media::cover()?;
+    fn read_cover(&self, bytes: &[u8], side: f32) -> Result<Option<IWICBitmapSource>> {
         unsafe {
             let stream = self.wic.CreateStream()?;
-            stream.InitializeFromMemory(&bytes)?;
+            stream.InitializeFromMemory(bytes)?;
             let picture = self.wic
                 .CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?
                 .GetFrame(0)?;
@@ -246,10 +245,9 @@ impl Painter {
     }
 
     pub fn cover(&mut self, rect: Rect, track: &Track) -> Result<()> {
-        let key = format!("{}\n{}\n{}", track.title, track.artist, rect.w);
-        // Programs often publish the cover a moment after the title: look again until there is one.
-        if self.cover.as_ref().is_none_or(|(k, c)| *k != key || c.is_none()) {
-            let cover = self.read_cover(rect.w).ok().flatten();
+        let key = format!("{}\n{}\n{}\n{}", track.title, track.artist, rect.w, track.cover.len());
+        if self.cover.as_ref().is_none_or(|(k, _)| *k != key) {
+            let cover = self.read_cover(&track.cover, rect.w).ok().flatten();
             self.cover = Some((key, cover));
         }
         if let Some((_, Some(cover))) = &self.cover {

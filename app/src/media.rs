@@ -1,12 +1,17 @@
 //! What plays on this PC: the current track, and one volume per program.
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Arc, LazyLock, Mutex, OnceLock, mpsc::{Receiver, Sender, channel}},
+    time::{Duration, Instant},
+};
 use windows::{
     Media::Control::{
         GlobalSystemMediaTransportControlsSession as Session,
         GlobalSystemMediaTransportControlsSessionManager as Manager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as Playback,
     },
-    Storage::Streams::DataReader,
+    Storage::Streams::{DataReader, IRandomAccessStreamReference},
     Win32::{
         Foundation::{CloseHandle, S_OK},
         Media::Audio::{
@@ -29,6 +34,7 @@ pub struct Track {
     pub title: String,
     pub artist: String,
     pub playing: bool,
+    pub cover: Arc<[u8]>,
 }
 
 /// One slider: every sound session of one program, or the whole PC.
@@ -169,23 +175,86 @@ pub fn volumes() -> Result<Vec<Volume>> {
     Ok(all)
 }
 
-fn session() -> Result<Session> {
-    Manager::RequestAsync()?.join()?.GetCurrentSession()
+/// What plays, as last heard. Asking has its own thread: when Windows' song service hangs, each answer takes
+/// 10 seconds, and the controls must not wait for that.
+static PLAYING: LazyLock<Mutex<(Track, Option<Instant>)>> = LazyLock::new(Mutex::default);
+static ASKING: OnceLock<Sender<Button>> = OnceLock::new();
+
+/// Gives the last answer at once, and keeps asking for new ones as long as this is called.
+pub fn track() -> Track {
+    asking();
+    let mut playing = PLAYING.lock().unwrap();
+    playing.1 = Some(Instant::now());
+    playing.0.clone()
 }
 
-pub fn track() -> Result<Track> {
-    let session = session()?;
-    let about = session.TryGetMediaPropertiesAsync()?.join()?;
-    Ok(Track {
-        title: about.Title()?.to_string_lossy(),
-        artist: about.Artist()?.to_string_lossy(),
-        playing: session.GetPlaybackInfo()?.PlaybackStatus()? == Playback::Playing,
+pub fn press(button: Button) {
+    let _ = asking().send(button);
+}
+
+fn asking() -> &'static Sender<Button> {
+    ASKING.get_or_init(|| {
+        let (send, presses) = channel();
+        std::thread::spawn(move || ask(presses));
+        send
     })
 }
 
+fn ask(presses: Receiver<Button>) {
+    // One connection for all questions: a new one each second fills Windows' service.
+    let mut manager = None;
+    loop {
+        let pressed = presses.recv_timeout(Duration::from_secs(1)).ok();
+        let wanted = PLAYING.lock().unwrap().1.is_some_and(|at| at.elapsed() < Duration::from_secs(5));
+        if !wanted && pressed.is_none() {
+            manager = None;
+            continue;
+        }
+        let old = PLAYING.lock().unwrap().0.clone();
+        let track = connect(&mut manager).and_then(|manager| match manager.GetCurrentSession() {
+            Ok(session) => {
+                if let Some(button) = pressed {
+                    let _ = tell(&session, button);
+                }
+                Ok(read(&session, &old).unwrap_or_default())
+            }
+            // Nothing plays.
+            Err(e) if e.code() == S_OK => Ok(Track::default()),
+            Err(e) => Err(e),
+        });
+        let failed = track.is_err();
+        PLAYING.lock().unwrap().0 = track.unwrap_or_default();
+        if failed {
+            manager = None;
+            std::thread::sleep(Duration::from_secs(30));
+            // Old taps must not start music later.
+            while presses.try_recv().is_ok() {}
+        }
+    }
+}
+
+fn connect(manager: &mut Option<Manager>) -> Result<&Manager> {
+    if manager.is_none() {
+        *manager = Some(Manager::RequestAsync()?.join()?);
+    }
+    Ok(manager.as_ref().unwrap())
+}
+
+fn read(session: &Session, old: &Track) -> Result<Track> {
+    let about = session.TryGetMediaPropertiesAsync()?.join()?;
+    let (title, artist) = (about.Title()?.to_string_lossy(), about.Artist()?.to_string_lossy());
+    // Programs often publish the cover a moment after the title: look again until there is one.
+    let cover = if (&title, &artist) == (&old.title, &old.artist) && !old.cover.is_empty() {
+        old.cover.clone()
+    } else {
+        about.Thumbnail().and_then(|picture| cover(&picture)).unwrap_or_default().into()
+    };
+    Ok(Track { title, artist, playing: session.GetPlaybackInfo()?.PlaybackStatus()? == Playback::Playing, cover })
+}
+
 /// The cover as the program gave it, a PNG or JPEG.
-pub fn cover() -> Result<Vec<u8>> {
-    let picture = session()?.TryGetMediaPropertiesAsync()?.join()?.Thumbnail()?.OpenReadAsync()?.join()?;
+fn cover(picture: &IRandomAccessStreamReference) -> Result<Vec<u8>> {
+    let picture = picture.OpenReadAsync()?.join()?;
     let size = picture.Size()?.min(8 << 20) as u32;
     let reader = DataReader::CreateDataReader(&picture)?;
     let size = reader.LoadAsync(size)?.join()?;
@@ -194,15 +263,7 @@ pub fn cover() -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Button {
-    Previous,
-    Play,
-    Next,
-}
-
-pub fn press(button: Button) -> Result<()> {
-    let session = session()?;
+fn tell(session: &Session, button: Button) -> Result<()> {
     match button {
         Button::Previous => session.TrySkipPreviousAsync(),
         Button::Play => session.TryTogglePlayPauseAsync(),
@@ -210,6 +271,13 @@ pub fn press(button: Button) -> Result<()> {
     }?
     .join()?;
     Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Button {
+    Previous,
+    Play,
+    Next,
 }
 
 /// Sliders to test with: usual, muted, a program without an icon, and the PC muted. They change nothing real.
@@ -242,6 +310,16 @@ mod tests {
         assert!(paths[0].contains("Spotify") && paths[2].contains("Discord"));
     }
 
+    /// Taps wait for these, so they may not wait for Windows.
+    #[test]
+    fn asking_what_plays_takes_no_time() {
+        let start = Instant::now();
+        for _ in 0..100 {
+            track();
+        }
+        assert!(start.elapsed() < Duration::from_millis(500));
+    }
+
     /// Silent for a moment: the output that has the sound goes mute and back, at the same volume.
     #[test]
     #[ignore]
@@ -263,8 +341,9 @@ mod tests {
         for v in volumes().unwrap() {
             println!("{:>3}  {}", percent(v.level), v.key);
         }
-        if let Ok(t) = track() {
-            println!("{} / {} / playing {} / cover {} bytes", t.title, t.artist, t.playing, cover().map_or(0, |c| c.len()));
-        }
+        track();
+        std::thread::sleep(Duration::from_secs(3));
+        let t = track();
+        println!("{} / {} / playing {} / cover {} bytes", t.title, t.artist, t.playing, t.cover.len());
     }
 }
