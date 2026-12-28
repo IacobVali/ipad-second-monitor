@@ -6,12 +6,16 @@ sound on the device you pick. Free and open source. See it on the [web page](htt
 - **A monitor per device.** It appears when the device connects and disappears when it disconnects.
 - **Screens in their real size.** Tell the app how big each screen is and where it stands, and the mouse goes to it only where
   it really is, at the same speed on every screen. It can also make the text about as big on all of them.
+- **Everything stays in place.** Connecting a device doesn't change your main screen or turn on a laptop screen you had off, and
+  the programs you choose go back to where they were on the device.
 - **Sound where you want it.** This PC, the tablet or the phone (and the headphones paired with it). Switch any time.
 - **Music and volume controls.** Album cover, previous / play / next, and a volume slider for each program and the PC, on
   their own or beside the monitor. Tap a slider's icon to mute it.
 - **Your own pages of buttons**, like a stream deck: open apps, websites and files, or press shortcuts on the PC. One button
   can do several things in order, with your own icon and color, and a page can show by itself with a program.
 - **Timers** that count down on their button and ring where the PC's sound plays.
+- **PC status page**, if you want it: processor, graphics, memory, network and battery.
+- **OBS buttons** to record, stream, pause and change scenes.
 - **Mute buttons, if you want them.** The microphone for every program at once, and mute and deafen for Discord and TeamSpeak 3
   while they're open. Another one locks the PC. All are off until you turn them on in the app.
 - **Taps don't steal your mouse.** A tap on the tablet works like a finger on a touchscreen: the pointer stays where it is, and
@@ -20,6 +24,7 @@ sound on the device you pick. Free and open source. See it on the [web page](htt
 - **Laptop hotspot** from the app, for places where the Wi-Fi blocks devices from each other.
 - **Home and Away.** Each remembers the hotspot, where the sound plays and how the controls look. Switch with one click.
 - **Your setup in a file**, for another PC, or one page of it for a friend.
+- **Six languages:** English, Romanian, German, French, Spanish and Italian. The app follows Windows, or choose one under **This PC**.
 - **Nothing runs unless the app does.** Quit stops everything. Starting with Windows is optional and off by default.
 
 ## What you need
@@ -70,6 +75,9 @@ app uses inches instead. Connect the device as a display first, then:
 Games that hold the mouse and programs running as administrator keep Windows' own rules. Windows' own settings still show the
 screens by pixels. The app treats every screen as flat and upright.
 
+**Programs return**, also under **Your desk**, brings the windows of the programs you choose back to a device when it connects.
+To set a place, move the window there once and leave it for a few seconds. Programs running as administrator can't be moved.
+
 ### Pages and sliders
 
 Under **The controls** in the app:
@@ -85,6 +93,12 @@ Under **The controls** in the app:
 - **Switches:** **Sound here** plays the PC's sound on the device you tap, while it is open as a display. **Away** and
   **Hotspot** ask for a second tap, because they can disconnect a device that uses the PC's hotspot. They are blue while on.
   **Microphone** mutes the PC's microphones for every program, and is red while muted. It stays muted when you quit the app.
+  **Window here** sends the window you're using to the device, and back with a second tap. **Laptop screen** turns it off or on.
+  **Next speaker** goes through the speakers you choose under **Speakers**.
+- **PC status page:** turn it on under **The controls**. It measures only while the page shows.
+- **OBS:** in OBS, open **Tools → WebSocket Server Settings**, turn on **Enable WebSocket server**, then click **Connect** under
+  **OBS** in the app. Its buttons work while OBS is open. Stream asks for a second tap.
+- **Order:** drag a button by its grip, or use the up and down keys.
 - **Shortcuts:** click **Record** and press the keys, or choose them from the list. Windows keeps Ctrl+Alt+Delete and Win+L for
   itself. Letters that American keyboards don't have show the American key's name.
 - **Timer:** 1 to 180 minutes. Tap twice to stop it early, or once while it rings. Quitting the app ends it.
