@@ -1,5 +1,6 @@
 //! Windows' monitors. Also undoes what Windows does to them by itself when a device comes or goes:
 //! Duplicate, the device's size on the main screen, a laptop's screen that lights up, or another main screen.
+use crate::words::t;
 use crate::{desk::{SCALES, Screen}, engine::Device, keep::{Fix, Keeper, Point, Seen, Spot}, system};
 use serde_json::{Value, json};
 use std::{sync::atomic::{AtomicBool, Ordering::Relaxed}, time::{Duration, Instant}};
@@ -324,7 +325,7 @@ pub fn screens(devices: &[Device]) -> Vec<Screen> {
         let pixels = (f64::from(width), f64::from(height));
         let mut screen = Screen {
             id: path.clone(),
-            name: if name.is_empty() { "This PC's screen".into() } else { name.clone() },
+            name: if name.is_empty() { t("This PC's screen").into() } else { name.clone() },
             source,
             main: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
             left: rect.left,

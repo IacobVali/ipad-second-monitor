@@ -1,4 +1,6 @@
 //! The window.
+use crate::words::{self, said, t};
+use crate::say;
 use crate::{
     audio, backup::{self, Import}, desk, deskview::{DeskView, Seen}, discord, display, editor::Editor, extras, front, hotspot,
     engine::{Device, EDGES, Engine, LAPTOP, Request, Result, Strip}, install, look, media, moves, obs, pages::Pages, place, soundtest,
@@ -14,15 +16,15 @@ use std::{
 pub const TITLE: &str = "Second Screen";
 /// Each extra button's setting, name and explanation.
 const EXTRAS: [(&str, &str, &str); 4] = [
-    (extras::MICROPHONE, "Mute the microphone", "For every program at once."),
-    (extras::DISCORD, "Discord mute and deafen", "Shown while Discord is open."),
-    (extras::TEAMSPEAK, "TeamSpeak mute and deafen", "Shown while TeamSpeak 3 is open. Works while you're on a server."),
-    (extras::LOCK, "Lock this PC", ""),
+    (extras::MICROPHONE, said("Mute the microphone"), said("For every program at once.")),
+    (extras::DISCORD, said("Discord mute and deafen"), said("Shown while Discord is open.")),
+    (extras::TEAMSPEAK, said("TeamSpeak mute and deafen"), said("Shown while TeamSpeak 3 is open. Works while you're on a server.")),
+    (extras::LOCK, said("Lock this PC"), ""),
 ];
 
 /// Where Moonlight is, and the camera's code for that address.
 const STORES: [(&str, &str, &[u64]); 2] = [
-    ("iPad or iPhone", "https://apps.apple.com/app/id1000551566", &[
+    (said("iPad or iPhone"), "https://apps.apple.com/app/id1000551566", &[
         0x1fc23f7f, 0x104d6541, 0x174f595d, 0x174f345d, 0x174fa45d, 0x10533241, 0x1fd5557f, 0x12f00,
         0x12dd82a0, 0x159ccde9, 0x14d616ee, 0x1091f1c6, 0x19cb49eb, 0x4bf1f80, 0x8f11c7f, 0x617a92a,
         0x145fdda2, 0x72f4969, 0x17ed9853, 0x3bcbde3, 0x11c941f4, 0x178317, 0x1fccc552, 0x1057a51d,
@@ -258,6 +260,8 @@ struct App {
     discord: (String, String),
     /// The controls have the PC's status page.
     status: bool,
+    /// 0 is like Windows.
+    language: usize,
     want_hotspot: bool,
     /// The saved settings this window last took over.
     seen: (usize, String, String),
@@ -291,21 +295,21 @@ impl App {
 
     fn parts(&self, ui: &mut egui::Ui, s: &State) {
         look::card(ui, true, |ui| {
-            look::name(ui, "Finish the setup");
-            for (ready, name) in [(s.engine, "Screen streaming (Rubylight)"), (s.cable, "Sound cable (VB-CABLE)")] {
-                let mark = if ready { "Installed" } else { "Missing" };
+            look::name(ui, t("Finish the setup"));
+            for (ready, name) in [(s.engine, t("Screen streaming (Rubylight)")), (s.cable, t("Sound cable (VB-CABLE)"))] {
+                let mark = if ready { t("Installed") } else { t("Missing") };
                 look::row(ui, |ui| _ = ui.label(name), |ui| look::pill(ui, mark, ready));
             }
             if s.busy {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Installing. Windows may ask for permission, and the screen may flicker.");
+                    ui.label(t("Installing. Windows may ask for permission, and the screen may flicker."));
                 });
-            } else if !(s.engine && s.cable) && look::main_button(ui, "Install what's missing").clicked() {
+            } else if !(s.engine && s.cable) && look::main_button(ui, t("Install what's missing")).clicked() {
                 self.send(Action::Install);
             }
             if s.engine && !s.cable {
-                look::note(ui, "If VB-CABLE was just installed, restart Windows.");
+                look::note(ui, t("If VB-CABLE was just installed, restart Windows."));
             }
         });
     }
@@ -316,28 +320,28 @@ impl App {
             if s.updating {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Downloading the new version…");
+                    ui.label(t("Downloading the new version…"));
                 });
                 return;
             }
             let about = |ui: &mut egui::Ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.label(format!("Version {} is ready", update.version));
-                    look::note(ui, "Restarts the app. Screens disconnect for a moment.");
+                    ui.label(say!("Version {} is ready", update.version));
+                    look::note(ui, t("Restarts the app. Screens disconnect for a moment."));
                 });
             };
-            if look::row(ui, about, |ui| look::main_button(ui, &format!("Update to {}", update.version)).clicked()) {
+            if look::row(ui, about, |ui| look::main_button(ui, &say!("Update to {}", update.version)).clicked()) {
                 self.send(Action::Update(update.clone()));
             }
         });
     }
 
     fn sound(&mut self, ui: &mut egui::Ui, s: &State) {
-        look::section(ui, "Sound plays on");
+        look::section(ui, t("Sound plays on"));
         look::card(ui, false, |ui| {
             let mut ids = vec![LAPTOP.to_owned()];
-            let mut names = vec![format!("{}  This PC", look::PC)];
+            let mut names = vec![format!("{}  {}", look::PC, t("This PC"))];
             for d in &s.devices {
                 ids.push(d.id.clone());
                 names.push(format!("{}  {}", picture(d), d.name));
@@ -348,7 +352,7 @@ impl App {
                 self.send(Action::Sound);
             }
             if s.devices.iter().any(|d| d.id == self.sound && !d.is_screen()) {
-                look::note(ui, "Plays on this PC until that device is open as a display.");
+                look::note(ui, t("Plays on this PC until that device is open as a display."));
             }
         });
     }
@@ -356,31 +360,31 @@ impl App {
     fn strip(&mut self, ui: &mut egui::Ui, d: &Device) {
         let now = self.strips.entry(d.id.clone()).or_insert_with(|| d.strip.clone());
         let before = now.clone();
-        let presets = [(8, "Small"), (12, "Medium"), (17, "Large")];
-        ui.label("Size");
+        let presets = [(8, t("Small")), (12, t("Medium")), (17, t("Large"))];
+        ui.label(t("Size"));
         let on = presets.iter().position(|(percent, _)| *percent == now.percent);
         if let Some(i) = look::choices(ui, &presets.map(|(_, name)| name.to_owned()), 3, on) {
             now.percent = presets[i].0;
         }
         ui.horizontal(|ui| {
-            let label = ui.label("Custom");
-            ui.add(egui::Slider::new(&mut now.percent, 6..=35).suffix("% of the screen")).labelled_by(label.id);
+            let label = ui.label(t("Custom"));
+            ui.add(egui::Slider::new(&mut now.percent, 6..=35).suffix(t("% of the screen"))).labelled_by(label.id);
         });
         ui.add_space(6.0);
-        ui.label("Place");
+        ui.label(t("Place"));
         let on = EDGES.iter().position(|edge| *edge == now.edge);
-        if let Some(i) = look::choices(ui, &["Bottom", "Top", "Left", "Right"].map(String::from), 4, on) {
+        if let Some(i) = look::choices(ui, &[t("Bottom"), t("Top"), t("Left"), t("Right")].map(String::from), 4, on) {
             now.edge = EDGES[i];
         }
         ui.add_space(6.0);
-        look::switch(ui, &mut now.hide, "Hide by itself", "Like the Windows taskbar. Tap that edge to bring it back.");
+        look::switch(ui, &mut now.hide, t("Hide by itself"), t("Like the Windows taskbar. Tap that edge to bring it back."));
         let changed = *now != before;
         let now = now.clone();
         if changed {
             self.send(Action::Strip(d.id.clone(), now));
         }
         ui.add_space(4.0);
-        look::note(ui, "Used the next time the device opens Display + Controls.");
+        look::note(ui, t("Used the next time the device opens Display + Controls."));
     }
 
     fn taps(&mut self, ui: &mut egui::Ui, d: &Device, text: &str, about: &str) {
@@ -416,16 +420,16 @@ impl App {
     fn advice(&mut self, ui: &mut egui::Ui, s: &State) {
         let Some(d) = self.advice.clone() else { return };
         look::card(ui, true, |ui| {
-            look::name(ui, &format!("Still robotic at 5 Mbps on {}", d.name));
-            ui.label("Lower the bitrate on the device itself:");
-            ui.label("1. Close the screen in Moonlight and open its Settings (the gear).");
-            ui.label("2. Set \"Bitrate\" to 5 Mbps or lower. 60 FPS instead of 120 also helps.");
-            ui.label("3. Open the screen again and repeat the test, closer to this PC.");
+            look::name(ui, &say!("Still robotic at 5 Mbps on {}", d.name));
+            ui.label(t("Lower the bitrate on the device itself:"));
+            ui.label(t("1. Close the screen in Moonlight and open its Settings (the gear)."));
+            ui.label(t("2. Set \"Bitrate\" to 5 Mbps or lower. 60 FPS instead of 120 also helps."));
+            ui.label(t("3. Open the screen again and repeat the test, closer to this PC."));
             if let Some(delay) = s.devices.iter().find(|now| now.id == d.id).and_then(|now| now.delay) {
-                let verdict = if delay > 40.0 { "slow: the Wi-Fi is the likely cause" } else { "normal" };
-                ui.label(format!("Wi-Fi delay now: {delay:.0} ms ({verdict})."));
+                let verdict = if delay > 40.0 { t("slow: the Wi-Fi is the likely cause") } else { t("normal") };
+                ui.label(say!("Wi-Fi delay now: {} ms ({}).", format!("{:.0}", delay), verdict));
             }
-            if ui.button("Close").clicked() {
+            if ui.button(t("Close")).clicked() {
                 self.advice = None;
             }
         });
@@ -442,9 +446,9 @@ impl App {
         }
         let mbps = test.steps[test.at];
         let [sharp, robotic, cancel] = look::card(ui, true, |ui| {
-            look::name(ui, &format!("Sound test on {}", test.device.name));
-            ui.label(format!("A melody plays there now at {mbps} Mbps. Listen for a few seconds: how does it sound?"));
-            ui.horizontal(|ui| ["Sharp", "Robotic", "Cancel"].map(|name| ui.button(name).clicked())).inner
+            look::name(ui, &say!("Sound test on {}", test.device.name));
+            ui.label(say!("A melody plays there now at {} Mbps. Listen for a few seconds: how does it sound?", mbps));
+            ui.horizontal(|ui| [t("Sharp"), t("Robotic"), t("Cancel")].map(|name| ui.button(name).clicked())).inner
         });
         let (at, device) = (test.at, Box::new(test.device.clone()));
         let (first, next) = (test.steps[0], test.steps.get(at + 1).copied());
@@ -468,16 +472,16 @@ impl App {
     }
 
     fn devices(&mut self, ui: &mut egui::Ui, s: &State) {
-        if look::row(ui, |ui| look::title(ui, "Your screens"), |ui| {
-            ui.button(format!("{}  Add a device", look::ADD)).clicked()
+        if look::row(ui, |ui| look::title(ui, t("Your screens")), |ui| {
+            ui.button(format!("{}  {}", look::ADD, t("Add a device"))).clicked()
         }) {
             self.page = Page::Add;
         }
         if s.devices.is_empty() {
             look::card(ui, false, |ui| {
-                look::name(ui, "No devices yet");
-                ui.label("Turn an iPad, a phone or another tablet into a screen for this PC.");
-                if look::main_button(ui, "Add your first device").clicked() {
+                look::name(ui, t("No devices yet"));
+                ui.label(t("Turn an iPad, a phone or another tablet into a screen for this PC."));
+                if look::main_button(ui, t("Add your first device")).clicked() {
                     self.page = Page::Add;
                 }
             });
@@ -492,20 +496,20 @@ impl App {
     }
 
     fn desk_line(&mut self, ui: &mut egui::Ui) {
-        look::section(ui, "Your desk");
+        look::section(ui, t("Your desk"));
         look::card(ui, false, |ui| {
             let on = system::setting(desk::ON) == "on";
-            let about = if on { "On: the mouse goes to each screen where it really stands." } else { "Off: the mouse goes by Windows' own picture." };
-            if line(ui, "The mouse follows your desk", about) {
+            let about = if on { t("On: the mouse goes to each screen where it really stands.") } else { t("Off: the mouse goes by Windows' own picture.") };
+            if line(ui, t("The mouse follows your desk"), about) {
                 self.page = Page::Desk;
             }
             ui.add_space(8.0);
             let about = match self.returning.len() {
-                0 => "Off. Choose programs that go back to a device when it connects.".into(),
-                1 => "On for 1 program.".into(),
-                n => format!("On for {n} programs."),
+                0 => t("Off. Choose programs that go back to a device when it connects.").into(),
+                1 => t("On for 1 program.").into(),
+                n => say!("On for {} programs.", n),
             };
-            if line(ui, "Programs return", &about) {
+            if line(ui, t("Programs return"), &about) {
                 (self.open, self.page) = (front::open(), Page::Windows);
             }
         });
@@ -515,14 +519,14 @@ impl App {
         let p = look::palette(ui);
         let color = if d.connected { p.accent } else { p.quiet };
         look::row(ui, |ui| _ = ui.label(RichText::new(picture(d)).size(24.0).color(color)), |ui| {
-            look::pill(ui, if d.connected { "Connected" } else { "Not connected" }, d.connected)
+            look::pill(ui, if d.connected { t("Connected") } else { t("Not connected") }, d.connected)
         });
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             look::name(ui, &d.name);
             look::note(ui, match (d.connected, d.is_screen()) {
-                (false, _) => "Open Moonlight to connect".into(),
-                (true, false) => "Controls only".into(),
+                (false, _) => t("Open Moonlight to connect").into(),
+                (true, false) => t("Controls only").into(),
                 (true, true) => {
                     let (size, now) = (d.stream.split(" at ").next().unwrap_or(""), s.rates.get(&d.id).copied());
                     format!("{size}, {:.1} Mbps", now.unwrap_or(0.0))
@@ -530,13 +534,13 @@ impl App {
             });
         });
         ui.add_space(4.0);
-        self.taps(ui, d, "Taps", "");
+        self.taps(ui, d, t("Taps"), "");
         ui.add_space(4.0);
         let mut disconnect = false;
-        let more = look::row(ui, |ui| disconnect = d.connected && ui.button("Disconnect").clicked(), |ui| {
-            let more = ui.button(look::MORE).on_hover_text("Settings and Remove");
+        let more = look::row(ui, |ui| disconnect = d.connected && ui.button(t("Disconnect")).clicked(), |ui| {
+            let more = ui.button(look::MORE).on_hover_text(t("Settings and Remove"));
             more.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, format!("Settings for {}", d.name))
+                egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, say!("Settings for {}", d.name))
             });
             more.clicked()
         });
@@ -550,8 +554,8 @@ impl App {
 
     fn back(&mut self, ui: &mut egui::Ui, title: &str) {
         ui.horizontal(|ui| {
-            let back = ui.button(look::BACK).on_hover_text("Back");
-            back.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, "Back"));
+            let back = ui.button(look::BACK).on_hover_text(t("Back"));
+            back.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, t("Back")));
             if back.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 // From one button back to its page.
                 if self.page != Page::Pages || !self.editor.close() {
@@ -565,10 +569,10 @@ impl App {
     fn device(&mut self, ui: &mut egui::Ui, s: &State, d: &Device) {
         self.back(ui, &d.name);
         look::card(ui, d.connected, |ui| {
-            let stream = if d.stream.is_empty() { "Screen" } else { &d.stream };
+            let stream = if d.stream.is_empty() { t("Screen") } else { &d.stream };
             let disconnect = look::row(ui, |ui| _ = ui.label(stream), |ui| {
-                let clicked = d.connected && ui.button("Disconnect").clicked();
-                look::pill(ui, if d.connected { "Connected" } else { "Not connected" }, d.connected);
+                let clicked = d.connected && ui.button(t("Disconnect")).clicked();
+                look::pill(ui, if d.connected { t("Connected") } else { t("Not connected") }, d.connected);
                 clicked
             });
             if disconnect {
@@ -576,38 +580,38 @@ impl App {
             }
             if d.limit > 0 {
                 let now = s.rates.get(&d.id).copied().unwrap_or(0.0);
-                look::note(ui, format!("{now:.1} Mbps now, limit {}", d.limit));
+                look::note(ui, say!("{} Mbps now, limit {}", format!("{:.1}", now), d.limit));
             }
             ui.add_space(4.0);
-            self.taps(ui, d, "Taps work on its display", "Like a finger on a touchscreen. The controls work either way.");
+            self.taps(ui, d, t("Taps work on its display"), t("Like a finger on a touchscreen. The controls work either way."));
         });
-        look::section(ui, "Sound quality");
+        look::section(ui, t("Sound quality"));
         look::card(ui, false, |ui| {
             if d.is_screen() && d.limit > 0 {
-                let test = look::row(ui, |ui| _ = ui.label("Does its sound seem robotic?"), |ui| {
-                    ui.add_enabled(self.test.is_none(), egui::Button::new("Test sound")).clicked()
+                let test = look::row(ui, |ui| _ = ui.label(t("Does its sound seem robotic?")), |ui| {
+                    ui.add_enabled(self.test.is_none(), egui::Button::new(t("Test sound"))).clicked()
                 });
                 if test {
                     self.start_test(d);
                 }
             } else {
-                ui.label("Open it as a display to test its sound.");
+                ui.label(t("Open it as a display to test its sound."));
             }
             if let Some(saved) = d.saved {
-                let remove = look::row(ui, |ui| _ = ui.label(format!("Sharp up to {saved} Mbps")), |ui| {
-                    let about = "Moonlight's own setting counts again the next time this device connects.";
-                    ui.button("Remove this limit").on_hover_text(about).clicked()
+                let remove = look::row(ui, |ui| _ = ui.label(say!("Sharp up to {} Mbps", saved)), |ui| {
+                    let about = t("Moonlight's own setting counts again the next time this device connects.");
+                    ui.button(t("Remove this limit")).on_hover_text(about).clicked()
                 });
                 if remove {
                     self.send(Action::NoLimit(d.id.clone()));
                 }
             }
         });
-        look::section(ui, "Controls in Display + Controls");
+        look::section(ui, t("Controls in Display + Controls"));
         look::card(ui, false, |ui| self.strip(ui, d));
         ui.add_space(10.0);
         let sure = self.forget.as_ref().is_some_and(|(id, at)| *id == d.id && at.elapsed().as_secs() < 5);
-        let text = if sure { "Really remove?" } else { "Remove this device" };
+        let text = if sure { t("Really remove?") } else { t("Remove this device") };
         if ui.button(RichText::new(text).color(look::palette(ui).bad)).clicked() {
             self.forget = if sure { None } else { Some((d.id.clone(), Instant::now())) };
             if sure {
@@ -623,17 +627,17 @@ impl App {
             let (pin, name) = self.pins.entry(r.id.clone()).or_insert_with(|| (String::new(), r.name.clone()));
             let mut pair = false;
             look::card(ui, true, |ui| {
-                look::name(ui, "A device wants to connect");
-                look::note(ui, format!("From {}. Type the PIN it shows.", r.address));
+                look::name(ui, t("A device wants to connect"));
+                look::note(ui, say!("From {}. Type the PIN it shows.", r.address));
                 ui.horizontal(|ui| {
-                    let label = ui.label("Name");
+                    let label = ui.label(t("Name"));
                     let name_box = egui::TextEdit::singleline(name).desired_width(150.0);
                     ui.add(name_box.margin(egui::vec2(8.0, 6.0))).labelled_by(label.id);
                     let label = ui.label("PIN");
                     let pin_box = egui::TextEdit::singleline(pin).char_limit(4).desired_width(50.0);
                     ui.add(pin_box.margin(egui::vec2(8.0, 6.0))).labelled_by(label.id);
                     let ready = pin.len() == 4 && pin.bytes().all(|b| b.is_ascii_digit());
-                    pair = ui.add_enabled_ui(ready, |ui| look::main_button(ui, "Allow")).inner.clicked();
+                    pair = ui.add_enabled_ui(ready, |ui| look::main_button(ui, t("Allow"))).inner.clicked();
                 });
             });
             if pair {
@@ -644,49 +648,49 @@ impl App {
     }
 
     fn add(&mut self, ui: &mut egui::Ui, s: &State) {
-        self.back(ui, "Add a device");
+        self.back(ui, t("Add a device"));
         look::card(ui, false, |ui| {
-            look::name(ui, "1. Get Moonlight");
-            ui.label("Point the device's camera at this code to get Moonlight, the free app that shows the screen.");
+            look::name(ui, t("1. Get Moonlight"));
+            ui.label(t("Point the device's camera at this code to get Moonlight, the free app that shows the screen."));
             if let Some(i) = look::choices(ui, &STORES.map(|(name, ..)| name.to_owned()), 2, Some(self.store)) {
                 self.store = i;
             }
             let (name, address, rows) = STORES[self.store];
-            ui.vertical_centered(|ui| look::code(ui, rows, &format!("Code for Moonlight on {name}: {address}")));
-            look::note(ui, "Or search for Moonlight Game Streaming in the App Store or Google Play.");
+            ui.vertical_centered(|ui| look::code(ui, rows, &say!("Code for Moonlight on {}: {}", name, address)));
+            look::note(ui, t("Or search for Moonlight Game Streaming in the App Store or Google Play."));
         });
         look::card(ui, false, |ui| {
-            look::name(ui, "2. Join the same network");
-            ui.label("Put the device on the same Wi-Fi as this PC, or on this PC's hotspot.");
+            look::name(ui, t("2. Join the same network"));
+            ui.label(t("Put the device on the same Wi-Fi as this PC, or on this PC's hotspot."));
         });
         look::card(ui, false, |ui| {
-            look::name(ui, "3. Add this PC in Moonlight");
-            ui.label("Use one of these addresses:");
+            look::name(ui, t("3. Add this PC in Moonlight"));
+            ui.label(t("Use one of these addresses:"));
             for address in &s.addresses {
                 let hotspot = address.starts_with("192.168.137.");
                 let show = |ui: &mut egui::Ui| {
                     ui.label(address);
                     if hotspot {
-                        look::note(ui, "on this PC's hotspot");
+                        look::note(ui, t("on this PC's hotspot"));
                     }
                 };
-                if look::row(ui, show, |ui| ui.button(format!("{}  Copy", look::COPY)).clicked()) {
+                if look::row(ui, show, |ui| ui.button(format!("{}  {}", look::COPY, t("Copy"))).clicked()) {
                     ui.ctx().copy_text(address.clone());
                 }
             }
         });
         look::card(ui, false, |ui| {
-            look::name(ui, "4. Type the PIN here");
-            ui.label("Moonlight shows a PIN, and this window asks for it.");
-            ui.label("Then open \"Second Display\", \"Controls\" or \"Display + Controls\" in Moonlight.");
+            look::name(ui, t("4. Type the PIN here"));
+            ui.label(t("Moonlight shows a PIN, and this window asks for it."));
+            ui.label(t("Then open \"Second Display\", \"Controls\" or \"Display + Controls\" in Moonlight."));
         });
     }
 
     /// Which programs get a slider.
     fn sliders(&mut self, ui: &mut egui::Ui, s: &State) {
-        self.back(ui, "Volume sliders");
+        self.back(ui, t("Volume sliders"));
         look::card(ui, false, |ui| {
-            look::note(ui, "Programs with sound that is open now, and the ones you turned off. This PC always has its slider.");
+            look::note(ui, t("Programs with sound that is open now, and the ones you turned off. This PC always has its slider."));
             let mut names: Vec<_> = s.programs.iter().chain(&self.hidden).cloned().collect();
             names.sort();
             names.dedup();
@@ -702,9 +706,9 @@ impl App {
 
     /// Which programs' windows go to a device and back.
     fn windows(&mut self, ui: &mut egui::Ui) {
-        self.back(ui, "Programs return");
+        self.back(ui, t("Programs return"));
         look::card(ui, false, |ui| {
-            look::note(ui, "When a device connects as a display, the windows of these programs go back to where they were on it. When it leaves, they return to this PC's screens.");
+            look::note(ui, t("When a device connects as a display, the windows of these programs go back to where they were on it. When it leaves, they return to this PC's screens."));
             let mut names: Vec<_> = self.open.iter().chain(&self.returning).cloned().collect();
             names.sort();
             names.dedup();
@@ -715,14 +719,14 @@ impl App {
                     flip(&mut self.returning, name, on, moves::PROGRAMS);
                 }
             }
-            look::note(ui, "These are open now or turned on. To set a place, move the window there once and leave it for a few seconds. Programs running as administrator can't be moved.");
+            look::note(ui, t("These are open now or turned on. To set a place, move the window there once and leave it for a few seconds. Programs running as administrator can't be moved."));
         });
     }
 
     fn choose_speakers(&mut self, ui: &mut egui::Ui) {
-        self.back(ui, "Speakers");
+        self.back(ui, t("Speakers"));
         look::card(ui, false, |ui| {
-            look::note(ui, "The Next speaker button goes through these. Add it to one of your pages, under Switch.");
+            look::note(ui, t("The Next speaker button goes through these. Add it to one of your pages, under Switch."));
             ui.spacing_mut().item_spacing.y = 14.0;
             for speaker in &self.speakers {
                 let mut on = !self.skipped.contains(&speaker.id);
@@ -744,45 +748,45 @@ impl App {
     }
 
     fn controls(&mut self, ui: &mut egui::Ui) {
-        look::section(ui, "The controls");
+        look::section(ui, t("The controls"));
         look::card(ui, false, |ui| {
             ui.spacing_mut().item_spacing.y = 14.0;
-            if line(ui, "Pages", "Your own buttons for apps, shortcuts, websites and more.") {
+            if line(ui, t("Pages"), t("Your own buttons for apps, shortcuts, websites and more.")) {
                 (self.editor, self.page) = (Editor::new(), Page::Pages);
             }
-            if line(ui, "Volume sliders", "Choose which programs have one.") {
+            if line(ui, t("Volume sliders"), t("Choose which programs have one.")) {
                 self.read_programs(ui.ctx());
                 self.page = Page::Sliders;
             }
-            if line(ui, "Speakers", "Choose which ones the Next speaker button goes through.") {
+            if line(ui, t("Speakers"), t("Choose which ones the Next speaker button goes through.")) {
                 self.speakers = audio::speakers().map(|(all, _)| all).unwrap_or_default();
                 self.page = Page::Speakers;
             }
-            let about = if obs::connected() { "Connected: its buttons are in Pages." } else { "Record, stream and change scenes with buttons." };
+            let about = if obs::connected() { t("Connected: its buttons are in Pages.") } else { t("Record, stream and change scenes with buttons.") };
             if line(ui, "OBS", about) {
                 self.page = Page::Obs;
             }
-            if look::switch(ui, &mut self.status, "PC status page", "Processor, graphics, memory, network and battery, measured only while the page shows.") {
+            if look::switch(ui, &mut self.status, t("PC status page"), t("Processor, graphics, memory, network and battery, measured only while the page shows.")) {
                 system::set_setting(status::ON, if self.status { "on" } else { "" });
             }
         });
     }
 
     fn extra_buttons(&mut self, ui: &mut egui::Ui) {
-        look::section(ui, "Extra buttons in the controls");
+        look::section(ui, t("Extra buttons in the controls"));
         look::card(ui, false, |ui| {
             ui.spacing_mut().item_spacing.y = 14.0;
             for (on, (name, text, about)) in self.extras.iter_mut().zip(EXTRAS) {
-                if look::switch(ui, on, text, about) {
+                if look::switch(ui, on, t(text), t(about)) {
                     system::set_setting(name, if *on { "on" } else { "" });
                 }
                 if *on && name == extras::DISCORD {
                     let about = if discord::connected() {
-                        "Connected: the buttons show when you're muted."
+                        t("Connected: the buttons show when you're muted.")
                     } else {
-                        "Needs a short setup in Discord, once."
+                        t("Needs a short setup in Discord, once.")
                     };
-                    if look::row(ui, |ui| look::note(ui, about), |ui| ui.button("Set up Discord").clicked()) {
+                    if look::row(ui, |ui| look::note(ui, about), |ui| ui.button(t("Set up Discord")).clicked()) {
                         self.page = Page::Discord;
                     }
                 }
@@ -791,34 +795,34 @@ impl App {
     }
 
     fn set_up_discord(&mut self, ui: &mut egui::Ui, s: &State) {
-        self.back(ui, "Discord buttons");
+        self.back(ui, t("Discord buttons"));
         look::card(ui, false, |ui| {
-            look::name(ui, "Make them work");
-            ui.label("In Discord, open Settings, Keybinds, and click Add a Keybind.");
-            ui.label("1. Choose \"Toggle Mute\", click Record Keybind, then tap the Discord microphone on your device.");
-            ui.label("2. Do the same with \"Toggle Deafen\" and the headphones.");
+            look::name(ui, t("Make them work"));
+            ui.label(t("In Discord, open Settings, Keybinds, and click Add a Keybind."));
+            ui.label(t("1. Choose \"Toggle Mute\", click Record Keybind, then tap the Discord microphone on your device."));
+            ui.label(t("2. Do the same with \"Toggle Deafen\" and the headphones."));
         });
         look::card(ui, false, |ui| {
-            look::name(ui, "Show when you're muted");
+            look::name(ui, t("Show when you're muted"));
             if discord::connected() {
                 self.discord = Default::default();
-                let disconnect = look::row(ui, |ui| look::pill(ui, "Connected", true), |ui| ui.button("Disconnect").clicked());
+                let disconnect = look::row(ui, |ui| look::pill(ui, t("Connected"), true), |ui| ui.button(t("Disconnect")).clicked());
                 if disconnect {
                     discord::disconnect();
                 }
                 return;
             }
-            look::note(ui, "Discord tells this only to an application of your own. It's free.");
-            if look::row(ui, |ui| _ = ui.label("1. On Discord's website, click New Application. Any name will do."),
-                |ui| ui.button("Open website").clicked())
+            look::note(ui, t("Discord tells this only to an application of your own. It's free."));
+            if look::row(ui, |ui| _ = ui.label(t("1. On Discord's website, click New Application. Any name will do.")),
+                |ui| ui.button(t("Open website")).clicked())
             {
                 let _ = std::process::Command::new("explorer.exe").arg(discord::SITE).spawn();
             }
-            let redirect = format!("2. On its OAuth2 page, add the redirect {} and save.", discord::REDIRECT);
-            if look::row(ui, |ui| _ = ui.label(redirect), |ui| ui.button(format!("{}  Copy", look::COPY)).clicked()) {
+            let redirect = say!("2. On its OAuth2 page, add the redirect {} and save.", discord::REDIRECT);
+            if look::row(ui, |ui| _ = ui.label(redirect), |ui| ui.button(format!("{}  {}", look::COPY, t("Copy"))).clicked()) {
                 ui.ctx().copy_text(discord::REDIRECT.into());
             }
-            ui.label("3. Copy the Client ID and the Client Secret from that page. The secret is saved only on this PC.");
+            ui.label(t("3. Copy the Client ID and the Client Secret from that page. The secret is saved only on this PC."));
             let (id, secret) = &mut self.discord;
             for (name, text, hidden) in [("Client ID", id, false), ("Client Secret", secret, true)] {
                 ui.horizontal(|ui| {
@@ -829,12 +833,12 @@ impl App {
             if s.asking_discord {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Now click Authorize in Discord.");
+                    ui.label(t("Now click Authorize in Discord."));
                 });
                 return;
             }
             let ready = self.discord.0.trim() != "" && self.discord.1.trim() != "";
-            if ui.add_enabled_ui(ready, |ui| look::main_button(ui, "Connect")).inner.clicked() {
+            if ui.add_enabled_ui(ready, |ui| look::main_button(ui, t("Connect"))).inner.clicked() {
                 let (id, secret) = (self.discord.0.trim().to_owned(), self.discord.1.trim().to_owned());
                 let (state, ctx) = (self.state.clone(), ui.ctx().clone());
                 state.lock().unwrap().asking_discord = true;
@@ -852,21 +856,21 @@ impl App {
         self.back(ui, "OBS");
         look::card(ui, false, |ui| {
             if obs::connected() {
-                if look::row(ui, |ui| look::pill(ui, "Connected", true), |ui| ui.button("Disconnect").clicked()) {
+                if look::row(ui, |ui| look::pill(ui, t("Connected"), true), |ui| ui.button(t("Disconnect")).clicked()) {
                     obs::disconnect();
                 }
-                look::note(ui, "Add the buttons in Pages, under OBS. They work while OBS is open.");
+                look::note(ui, t("Add the buttons in Pages, under OBS. They work while OBS is open."));
                 return;
             }
-            ui.label("1. In OBS, open Tools, then WebSocket Server Settings.");
-            ui.label("2. Turn on Enable WebSocket server and click OK.");
-            ui.label("3. Click Connect here.");
-            look::note(ui, "Connect reads the port and the password from OBS's settings on this PC. The password isn't copied, and never leaves this PC.");
+            ui.label(t("1. In OBS, open Tools, then WebSocket Server Settings."));
+            ui.label(t("2. Turn on Enable WebSocket server and click OK."));
+            ui.label(t("3. Click Connect here."));
+            look::note(ui, t("Connect reads the port and the password from OBS's settings on this PC. The password isn't copied, and never leaves this PC."));
             if s.asking_obs {
                 ui.spinner();
                 return;
             }
-            if look::main_button(ui, "Connect").clicked() {
+            if look::main_button(ui, t("Connect")).clicked() {
                 let (state, ctx) = (self.state.clone(), ui.ctx().clone());
                 state.lock().unwrap().asking_obs = true;
                 std::thread::spawn(move || {
@@ -899,14 +903,14 @@ impl App {
     }
 
     fn setup(&mut self, ui: &mut egui::Ui, s: &State) {
-        look::section(ui, "Your setup");
+        look::section(ui, t("Your setup"));
         look::card(ui, false, |ui| {
-            let (open, save) = look::row(ui, |ui| _ = ui.label("Pages, buttons and settings in one file"), |ui| {
-                (ui.button("Open a file").clicked(), ui.button("Save").clicked())
+            let (open, save) = look::row(ui, |ui| _ = ui.label(t("Pages, buttons and settings in one file")), |ui| {
+                (ui.button(t("Open a file")).clicked(), ui.button(t("Save")).clicked())
             });
-            look::note(ui, "For another PC, or as a copy. A page from a friend opens here too. Discord's secret and your devices' pairing are never in the file.");
+            look::note(ui, t("For another PC, or as a copy. A page from a friend opens here too. Discord's secret and your devices' pairing are never in the file."));
             if !s.kept.is_empty() {
-                look::note(ui, format!("Saved: {}", s.kept));
+                look::note(ui, say!("Saved: {}", s.kept));
             }
             if save {
                 self.with_file(ui, |devices| {
@@ -925,14 +929,14 @@ impl App {
 
     /// Shows what an opened file has, and asks.
     fn import(&mut self, ui: &mut egui::Ui, s: &State, import: &Arc<Import>) {
-        look::title(ui, if import.whole { "Open this setup?" } else { "Add this page?" });
+        look::title(ui, if import.whole { t("Open this setup?") } else { t("Add this page?") });
         look::card(ui, false, |ui| {
-            ui.label("Its buttons can start programs on this PC. Only continue if you trust who made the file, and look at what they do:");
+            ui.label(t("Its buttons can start programs on this PC. Only continue if you trust who made the file, and look at what they do:"));
             for (_, page) in import.pages.all() {
                 ui.add_space(6.0);
                 look::name(ui, &page.name);
                 if !page.programs.is_empty() {
-                    look::note(ui, format!("Shows with {}", page.programs.join(", ")));
+                    look::note(ui, say!("Shows with {}", page.programs.join(", ")));
                 }
                 for button in &page.buttons {
                     let steps = button.steps.iter().map(|s| s.about()).collect::<Vec<_>>().join("\n");
@@ -946,16 +950,16 @@ impl App {
         let device = s.devices.iter().find(|d| d.id == self.editor.device()).or(s.devices.first()).filter(|_| own);
         look::card(ui, false, |ui| {
             if import.whole {
-                ui.label("This replaces your pages, buttons and settings. Save your own setup first if you want to go back.");
+                ui.label(t("This replaces your pages, buttons and settings. Save your own setup first if you want to go back."));
             } else if let Some(d) = device {
-                ui.label(format!("The page goes to {}. To choose another device, open Pages first.", d.name));
+                ui.label(say!("The page goes to {}. To choose another device, open Pages first.", d.name));
             }
             ui.horizontal(|ui| {
-                let yes = look::main_button(ui, if import.whole { "Replace my setup" } else { "Add the page" }).clicked();
+                let yes = look::main_button(ui, if import.whole { t("Replace my setup") } else { t("Add the page") }).clicked();
                 if yes {
                     self.send(Action::Import(import.clone(), device.map(|d| d.id.clone()).unwrap_or_default()));
                 }
-                if ui.button("Cancel").clicked() || yes {
+                if ui.button(t("Cancel")).clicked() || yes {
                     self.state.lock().unwrap().import = None;
                 }
             });
@@ -963,32 +967,38 @@ impl App {
     }
 
     fn this_pc(&mut self, ui: &mut egui::Ui, s: &State) {
-        look::section(ui, "This PC");
+        look::section(ui, t("This PC"));
         look::card(ui, false, |ui| {
             ui.spacing_mut().item_spacing.y = 14.0;
             // A sound test has the sound for a moment, which must not be remembered.
             let free = s.running && self.test.is_none();
-            let place = ui.add_enabled_ui(free, |ui| look::choices(ui, &place::NAMES.map(String::from), 2, Some(self.seen.0)));
+            let place = ui.add_enabled_ui(free, |ui| look::choices(ui, &place::NAMES.map(|name| t(name).to_owned()), 2, Some(self.seen.0)));
             if let Some(to) = place.inner {
                 self.send(Action::Place(to));
             }
-            look::note(ui, "Each place remembers the hotspot, where the sound plays and how the controls look.");
-            if look::switch(ui, &mut self.autostart, "Start with Windows", "")
+            look::note(ui, t("Each place remembers the hotspot, where the sound plays and how the controls look."));
+            if look::switch(ui, &mut self.autostart, t("Start with Windows"), "")
                 && let Err(e) = system::start_with_windows(self.autostart)
             {
                 self.state.lock().unwrap().error = e;
                 self.autostart = !self.autostart;
             }
             let about = match (self.want_hotspot, s.hotspot) {
-                (_, true) => "On",
-                (true, false) => "Not on yet. This PC must be online.",
-                (false, false) => "Off",
+                (_, true) => t("On"),
+                (true, false) => t("Not on yet. This PC must be online."),
+                (false, false) => t("Off"),
             };
-            if look::switch(ui, &mut self.want_hotspot, "Laptop hotspot", about) {
+            if look::switch(ui, &mut self.want_hotspot, t("Laptop hotspot"), about) {
                 system::set_setting("hotspot", if self.want_hotspot { "on" } else { "" });
             }
+            ui.label(t("Language"));
+            let names = [t("Like Windows")].into_iter().chain(words::LANGUAGES.map(|(.., name)| name)).map(String::from).collect::<Vec<_>>();
+            if let Some(i) = look::choices(ui, &names, 4, Some(self.language)) {
+                self.language = i;
+                words::choose(i.checked_sub(1));
+            }
             let mut give_back = !self.keep_focus;
-            if look::switch(ui, &mut give_back, "After a tap, go back to the window I was using", "") {
+            if look::switch(ui, &mut give_back, t("After a tap, go back to the window I was using"), "") {
                 self.keep_focus = !give_back;
                 system::set_setting("keep-taps-focus", if self.keep_focus { "yes" } else { "" });
             }
@@ -1006,8 +1016,8 @@ fn line(ui: &mut egui::Ui, text: &str, about: &str) -> bool {
         });
     };
     look::row(ui, words, |ui| {
-        let button = ui.button("Change");
-        button.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, format!("Change: {text}")));
+        let button = ui.button(t("Change"));
+        button.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, say!("Change: {}", text)));
         button.clicked()
     })
 }
@@ -1112,7 +1122,7 @@ impl eframe::App for App {
                         (Page::Windows, _) => self.windows(ui),
                         (Page::Speakers, _) => self.choose_speakers(ui),
                         (Page::Desk, _) => {
-                            self.back(ui, "Your desk");
+                            self.back(ui, t("Your desk"));
                             self.desk.ui(ui, &s.screens);
                         }
                         (Page::Pages, _) => {
@@ -1130,7 +1140,7 @@ impl eframe::App for App {
                 } else if s.checked && s.engine {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Starting…");
+                        ui.label(t("Starting…"));
                     });
                 }
                 if !s.running || self.page == Page::Main {
@@ -1138,14 +1148,14 @@ impl eframe::App for App {
                     self.extra_buttons(ui);
                     self.this_pc(ui, &s);
                     self.setup(ui, &s);
-                    let quit = look::row(ui, |ui| look::note(ui, format!("Version {}", update::VERSION)), |ui| {
-                        let about = "Stops all screens. Closing the window keeps them running.";
-                        ui.button(format!("{}  Quit", look::POWER)).on_hover_text(about).clicked()
+                    let quit = look::row(ui, |ui| look::note(ui, say!("Version {}", update::VERSION)), |ui| {
+                        let about = t("Stops all screens. Closing the window keeps them running.");
+                        ui.button(format!("{}  {}", look::POWER, t("Quit"))).on_hover_text(about).clicked()
                     });
                     if quit {
                         std::process::exit(tray::QUIT);
                     }
-                    look::note(ui, "Closing this window keeps the screens running. Quit stops them.");
+                    look::note(ui, t("Closing this window keeps the screens running. Quit stops them."));
                 }
                 ui.add_space(16.0);
             });
@@ -1189,6 +1199,7 @@ pub fn run() {
             discord: Default::default(),
             status: system::setting(status::ON) == "on",
             keep_focus: !system::setting("keep-taps-focus").is_empty(),
+            language: words::chosen().map_or(0, |i| i + 1),
             want_hotspot: system::setting("hotspot") == "on",
             seen: (place::now(), system::setting("sound"), system::setting("hotspot")),
             editor: Editor::new(),

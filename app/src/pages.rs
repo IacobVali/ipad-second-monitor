@@ -1,4 +1,6 @@
 //! The controls' own pages: buttons that open something or press keys, as the user set them up.
+use crate::words::{said, t};
+use crate::say;
 use crate::{cursor, obs::{self, Obs}, picture, status, switches::{self, Switch}, system, timer};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Mutex, thread::sleep, time::Duration};
@@ -35,19 +37,19 @@ const BUTTONS: usize = 200;
 pub const WAIT: u64 = 10;
 /// A button's colors; the first is the usual one.
 pub const COLORS: [(&str, u32); 8] = [
-    ("Gray", 0x3A4152), ("Red", 0xC43547), ("Orange", 0xE07A2F), ("Yellow", 0xF0C040),
-    ("Green", 0x2F9E62), ("Teal", 0x1F8F99), ("Purple", 0x7A54D6), ("Pink", 0xD85A9A),
+    (said("Gray"), 0x3A4152), (said("Red"), 0xC43547), (said("Orange"), 0xE07A2F), (said("Yellow"), 0xF0C040),
+    (said("Green"), 0x2F9E62), (said("Teal"), 0x1F8F99), (said("Purple"), 0x7A54D6), (said("Pink"), 0xD85A9A),
 ];
 /// Symbols that Windows 10 has too.
 pub const SYMBOLS: [(char, &str); 40] = [
-    ('\u{E80F}', "Home"), ('\u{E7BE}', "Study"), ('\u{E82D}', "Book"), ('\u{E8A5}', "Document"), ('\u{E8B7}', "Folder"),
-    ('\u{E787}', "Calendar"), ('\u{E8EF}', "Calculator"), ('\u{E943}', "Code"), ('\u{E756}', "Command line"), ('\u{E765}', "Keyboard"),
-    ('\u{E774}', "Globe"), ('\u{E715}', "Mail"), ('\u{E8BD}', "Message"), ('\u{E716}', "People"), ('\u{E717}', "Phone"),
-    ('\u{E720}', "Microphone"), ('\u{E7F6}', "Headphones"), ('\u{E767}', "Volume"), ('\u{E74F}', "Mute"), ('\u{E8D6}', "Music"),
-    ('\u{E768}', "Play"), ('\u{E769}', "Pause"), ('\u{E714}', "Video"), ('\u{E722}', "Camera"), ('\u{E7FC}', "Game"),
-    ('\u{E734}', "Star"), ('\u{E945}', "Lightning"), ('\u{EA80}', "Light bulb"), ('\u{E706}', "Sun"), ('\u{E708}', "Moon"),
-    ('\u{E790}', "Palette"), ('\u{E719}', "Shop"), ('\u{E721}', "Search"), ('\u{E74E}', "Save"), ('\u{E8C8}', "Copy"),
-    ('\u{E713}', "Settings"), ('\u{E72E}', "Lock"), ('\u{E7E8}', "Power"), ('\u{E701}', "Wi-Fi"), ('\u{E709}', "Airplane"),
+    ('\u{E80F}', said("Home")), ('\u{E7BE}', said("Study")), ('\u{E82D}', said("Book")), ('\u{E8A5}', said("Document")), ('\u{E8B7}', said("Folder")),
+    ('\u{E787}', said("Calendar")), ('\u{E8EF}', said("Calculator")), ('\u{E943}', said("Code")), ('\u{E756}', said("Command line")), ('\u{E765}', said("Keyboard")),
+    ('\u{E774}', said("Globe")), ('\u{E715}', said("Mail")), ('\u{E8BD}', said("Message")), ('\u{E716}', said("People")), ('\u{E717}', said("Phone")),
+    ('\u{E720}', said("Microphone")), ('\u{E7F6}', said("Headphones")), ('\u{E767}', said("Volume")), ('\u{E74F}', said("Mute")), ('\u{E8D6}', said("Music")),
+    ('\u{E768}', said("Play")), ('\u{E769}', said("Pause")), ('\u{E714}', said("Video")), ('\u{E722}', said("Camera")), ('\u{E7FC}', said("Game")),
+    ('\u{E734}', said("Star")), ('\u{E945}', said("Lightning")), ('\u{EA80}', said("Light bulb")), ('\u{E706}', said("Sun")), ('\u{E708}', said("Moon")),
+    ('\u{E790}', said("Palette")), ('\u{E719}', said("Shop")), ('\u{E721}', said("Search")), ('\u{E74E}', said("Save")), ('\u{E8C8}', said("Copy")),
+    ('\u{E713}', said("Settings")), ('\u{E72E}', said("Lock")), ('\u{E7E8}', said("Power")), ('\u{E701}', said("Wi-Fi")), ('\u{E709}', said("Airplane")),
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -68,12 +70,12 @@ impl Does {
     /// In words, with everything it opens or presses.
     pub fn about(&self) -> String {
         match self {
-            Self::Open(what) => format!("Open {what}"),
-            Self::Keys(keys) => format!("Press {keys}"),
-            Self::Wait(seconds) => format!("Wait {seconds} s"),
-            Self::Timer(minutes) => format!("Timer {minutes} min"),
+            Self::Open(what) => say!("Open {}", what),
+            Self::Keys(keys) => say!("Press {}", keys),
+            Self::Wait(seconds) => say!("Wait {} s", seconds),
+            Self::Timer(minutes) => say!("Timer {} min", minutes),
             Self::Obs(what) => what.about(),
-            Self::Switch(switch) => switches::ALL.iter().find(|(s, ..)| s == switch).map_or("", |(.., name)| name).into(),
+            Self::Switch(switch) => switches::ALL.iter().find(|(s, ..)| s == switch).map_or("", |(.., name)| t(name)).into(),
         }
     }
 }
@@ -396,7 +398,7 @@ pub fn keys() -> Vec<(String, u16)> {
     ];
     let letters = ('A'..='Z').chain('0'..='9').map(|c| (c.to_string(), c as u16));
     let numbered = (1..=24).map(|n| (format!("F{n}"), 0x6F + n));
-    let pad = (0..10).map(|n| (format!("Num {n}"), 0x60 + n));
+    let pad = (0..10).map(|n| (format!("Num {}", n), 0x60 + n));
     letters.chain(numbered).chain(pad).chain(named.map(|(name, code)| (name.into(), code))).collect()
 }
 
@@ -451,7 +453,7 @@ pub fn examples(tabs: bool) -> Pages {
     let mut many = vec![switch("Sound here", Switch::Sound), switch("Away", Switch::Place), switch("Hotspot", Switch::Hotspot)];
     many.extend([switch("Microphone", Switch::Microphone), Button::new("Tea", Does::Timer(4))]);
     many.extend([Obs::Record, Obs::Scene("Game".into())].map(|o| Button::new(&o.about(), Does::Obs(o))));
-    many.extend((7..40).map(|i| Button { color: i % 8, ..keys(&format!("Key {i}"), "F13") }));
+    many.extend((7..40).map(|i| Button { color: i % 8, ..keys(&format!("Key {}", i), "F13") }));
     let page = |name: &str, grid, buttons| Page { name: name.into(), grid, buttons, programs: vec![] };
     Pages {
         tabs,

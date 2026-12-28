@@ -1,4 +1,6 @@
 //! How busy the PC is: the numbers and curves for the controls' status page.
+use crate::words::t;
+use crate::say;
 use std::{collections::HashMap, ffi::c_void, sync::{Arc, Mutex}, thread::sleep, time::{Duration, Instant}};
 use windows::{
     Win32::{
@@ -56,15 +58,15 @@ impl Load {
         let last = |curve: &[f32]| curve.last().copied().map(percent);
         let heat = self.heat.map_or(String::new(), |heat| format!("NVIDIA {heat} °C"));
         let gb = |bytes: u64| bytes as f64 / f64::from(1 << 30);
-        add("Processor", last(&self.cpu), String::new(), &self.cpu);
-        add("Graphics", last(&self.gpu), heat, &self.gpu);
-        add("Memory", last(&self.memory), format!("{:.1} of {:.1} GB", gb(self.bytes.0), gb(self.bytes.1)), &self.memory);
+        add(t("Processor"), last(&self.cpu), String::new(), &self.cpu);
+        add(t("Graphics"), last(&self.gpu), heat, &self.gpu);
+        add(t("Memory"), last(&self.memory), say!("{} of {} GB", format!("{:.1}", gb(self.bytes.0)), format!("{:.1}", gb(self.bytes.1))), &self.memory);
         // A quiet network isn't blown up to a busy one.
         let most = self.network.iter().copied().fold(1e6, f32::max);
         let network: Vec<_> = self.network.iter().map(|n| n / most).collect();
-        add("Network", network.last().map(|_| format!("↓ {} Mbps", mbps(self.down))), format!("↑ {} Mbps", mbps(self.up)), &network);
+        add(t("Network"), network.last().map(|_| format!("↓ {} Mbps", mbps(self.down))), format!("↑ {} Mbps", mbps(self.up)), &network);
         if let Some((percent, plugged)) = self.battery {
-            add("Battery", Some(format!("{percent}%")), if plugged { "Plugged in" } else { "On battery" }.into(), &[]);
+            add(t("Battery"), Some(format!("{percent}%")), if plugged { t("Plugged in") } else { t("On battery") }.into(), &[]);
         }
         all
     }

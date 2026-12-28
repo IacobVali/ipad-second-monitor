@@ -1,5 +1,6 @@
 //! The music and volume controls on the devices: what is where, what a tap does and the picture.
 //! The engine puts the picture into the stream and sends the taps.
+use crate::words::{said, t};
 use crate::{
     engine::{Engine, Screen, Tap},
     extras::{Extra, Extras, Kind},
@@ -22,7 +23,7 @@ const TURN: i32 = 70;
 const AWAY: Duration = Duration::from_secs(5);
 /// How long a button waits for its second tap, or tells why it does nothing.
 const SAYS: Duration = Duration::from_secs(3);
-const AGAIN: &str = "Tap again";
+const AGAIN: &str = said("Tap again");
 /// Dragging redraws at most this often.
 const FRAME: Duration = Duration::from_millis(50);
 
@@ -646,7 +647,7 @@ impl View {
             let gap = tab.h * 0.07;
             let inside = Rect::new(tab.x + gap, tab.y + gap, tab.w - gap * 2.0, tab.h - gap * 2.0);
             p.fill(inside, inside.h * 0.25, if on { BLUE } else { DIM })?;
-            let name = if i == 0 { "Music" } else { own.get(i - 1).map_or("PC", |p| &p.name) };
+            let name = if i == 0 { t("Music") } else { own.get(i - 1).map_or("PC", |p| &p.name) };
             let words = Rect::new(inside.x + gap * 2.0, inside.y, inside.w - gap * 4.0, inside.h);
             p.text(name, words, inside.h * 0.36, if on { BACK } else { WHITE }, true)?;
         }
@@ -662,7 +663,7 @@ impl View {
         p.cover(places.cover, track)?;
         let title = places.title;
         let empty = track.title.is_empty() && track.artist.is_empty();
-        let name = if empty { "Nothing playing" } else { &track.title };
+        let name = if empty { t("Nothing playing") } else { &track.title };
         // The strip has no room for the artist.
         let lines = if places.upright { 2.0 } else { 1.0 };
         let (color, size) = (if empty { GREY } else { WHITE }, title.h / lines * 0.7);
@@ -735,7 +736,7 @@ impl View {
         if page.buttons.is_empty() {
             let (w, h) = (self.screen.width as f32, self.screen.height as f32);
             let size = (h * 0.2).min(w * 0.04).max(18.0);
-            return p.text("Add buttons in Second Screen on the PC", Rect::new(0.0, 0.0, w, h), size, GREY, true);
+            return p.text(t("Add buttons in Second Screen on the PC"), Rect::new(0.0, 0.0, w, h), size, GREY, true);
         }
         p.clip(places.window);
         for (i, (tile, button)) in places.tiles.iter().zip(page.buttons.iter().map(Some).chain(std::iter::repeat(None))).enumerate() {
@@ -772,12 +773,12 @@ impl View {
                 p.strike_in(icon, paint::color(rgb), WHITE)?;
             }
             let name = match self.saying() {
-                Some((at, text)) if at == i => text,
+                Some((at, text)) if at == i => t(text),
                 _ if timer.is_some() => timer.map_or("", |t| &t.text),
-                _ if muted => "Muted",
+                _ if muted => t("Muted"),
                 // On its way, such as a hotspot that Windows hasn't started.
                 _ if button.switch() == Some(Switch::Speaker) && !now.speaker.is_empty() => &now.speaker,
-                _ if on => blocked.unwrap_or(&button.name),
+                _ if on && blocked.is_some() => blocked.map_or("", t),
                 _ => &button.name,
             };
             p.text(name, part(0.09, 0.66, 0.82, 0.24), tile.h * 0.135, ink, true)?;
@@ -796,7 +797,7 @@ impl View {
             let line = (card_at.h * 0.16).min(card_at.w * 0.11);
             let (x, w) = (card_at.x + line * 0.6, card_at.w - line * 1.2);
             let row = |from: f32, lines: f32| Rect::new(x, card_at.y + line * from, w, line * lines);
-            p.text(card.name, row(0.3, 1.0), line * 0.7, GREY, false)?;
+            p.text(t(card.name), row(0.3, 1.0), line * 0.7, GREY, false)?;
             p.text(&card.value, row(1.2, 1.7), line * 1.3, WHITE, false)?;
             p.text(&card.about, row(2.8, 1.0), line * 0.7, GREY, false)?;
             let (top, bottom, step) = (card_at.y + line * 4.0, card_at.bottom() - line * 0.5, w / SECONDS as f32);

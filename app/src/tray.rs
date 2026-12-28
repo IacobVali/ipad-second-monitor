@@ -1,5 +1,6 @@
 //! The part that stays running: tray icon, engine, sound and cursor. The window is a separate
 //! process, so its memory is free while it is closed.
+use crate::words::{self, t};
 use crate::{audio, cursor, desk::{self, Desk}, display, hotspot, engine::{self, Engine}, mic, moves, place, strip, system, ui};
 use std::{
     process::{Child, Command},
@@ -50,6 +51,7 @@ fn worker() {
             hotspot::look();
         }
         mic::keep();
+        words::refresh();
         if let Ok(engine) = Engine::new() {
             if !configured {
                 engine::start();
@@ -142,9 +144,9 @@ pub fn run(show: bool) {
             0, 0, 0, 0, None, None, None, None);
     }
     let (menu, show_item, quit_item) =
-        (Menu::new(), MenuItem::new("Open", true, None), MenuItem::new("Quit", true, None));
+        (Menu::new(), MenuItem::new(t("Open"), true, None), MenuItem::new(t("Quit"), true, None));
     PLACE.store(place::now(), Relaxed);
-    let places = place::NAMES.map(|name| CheckMenuItem::new(name, true, false, None));
+    let places = place::NAMES.map(|name| CheckMenuItem::new(t(name), true, false, None));
     let line = PredefinedMenuItem::separator;
     let _ = menu.append_items(&[&show_item, &line(), &places[0], &places[1], &line(), &quit_item]);
     let (pixels, size) = ui::icon();
@@ -158,7 +160,7 @@ pub fn run(show: bool) {
     std::thread::spawn(controls);
 
     let (mut window, mut hook, mut updated) = (None, None, false);
-    let mut ticked = None;
+    let (mut ticked, mut language) = (None, words::now());
     if show {
         open(&mut window);
     }
@@ -173,6 +175,14 @@ pub fn run(show: bool) {
             _ => {}
         }
         cursor::tick();
+        if words::now() != language {
+            language = words::now();
+            show_item.set_text(t("Open"));
+            quit_item.set_text(t("Quit"));
+            for (item, name) in places.iter().zip(place::NAMES) {
+                item.set_text(t(name));
+            }
+        }
         let mut quit = false;
         while let Ok(event) = MenuEvent::receiver().try_recv() {
             quit |= event.id == quit_item.id();

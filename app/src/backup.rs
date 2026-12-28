@@ -1,4 +1,6 @@
 //! The user's setup, or one page of it, in a file for another PC or a friend.
+use crate::words::t;
+use crate::say;
 use crate::{
     desk, extras, media, moves, picture, place, status, system,
     engine::{Device, Engine, Result},
@@ -44,7 +46,7 @@ fn text(pages: &Pages, whole: Option<&[Device]>) -> String {
 /// Asks where, and saves there. Gives the file's path, or none when the user cancels.
 pub fn save(pages: &Pages, whole: Option<&[Device]>, name: &str) -> Result<Option<String>> {
     let Some(path) = picture::save_as(name) else { return Ok(None) };
-    std::fs::write(&path, text(pages, whole)).map_err(|e| format!("The file can't be saved: {e}"))?;
+    std::fs::write(&path, text(pages, whole)).map_err(|e| say!("The file can't be saved: {}", e))?;
     Ok(Some(path))
 }
 
@@ -52,20 +54,20 @@ pub fn save(pages: &Pages, whole: Option<&[Device]>, name: &str) -> Result<Optio
 pub fn open(devices: &[Device]) -> Result<Option<Import>> {
     let Some(path) = picture::choose(picture::Files::Setup) else { return Ok(None) };
     if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > LARGEST {
-        return Err("That file is too large for a setup".into());
+        return Err(t("That file is too large for a setup").into());
     }
-    let text = std::fs::read_to_string(&path).map_err(|_| "That file isn't from Second Screen")?;
+    let text = std::fs::read_to_string(&path).map_err(|_| t("That file isn't from Second Screen"))?;
     read(&text, devices).map(Some)
 }
 
 fn read(text: &str, now: &[Device]) -> Result<Import> {
-    let parse = |text: &str| serde_json::from_str::<Value>(text).map_err(|_| "That file isn't from Second Screen");
+    let parse = |text: &str| serde_json::from_str::<Value>(text).map_err(|_| t("That file isn't from Second Screen"));
     let mut text = text.to_owned();
     let first = parse(&text)?;
     match first["second-screen"].as_u64() {
         Some(VERSION) => {}
-        Some(newer) if newer > VERSION => return Err("That file needs a newer Second Screen. Update it first.".into()),
-        _ => return Err("That file isn't from Second Screen".into()),
+        Some(newer) if newer > VERSION => return Err(t("That file needs a newer Second Screen. Update it first.").into()),
+        _ => return Err(t("That file isn't from Second Screen").into()),
     }
     // The same device has another id on another PC.
     for (id, device) in first["devices"].as_object().into_iter().flatten() {
@@ -86,7 +88,7 @@ fn read(text: &str, now: &[Device]) -> Result<Import> {
     };
     let whole = all["settings"].is_object();
     if !whole && pages.of("").is_empty() {
-        return Err("There is no page in that file".into());
+        return Err(t("There is no page in that file").into());
     }
     Ok(Import {
         whole,
@@ -103,7 +105,7 @@ fn read(text: &str, now: &[Device]) -> Result<Import> {
 pub fn apply(import: &Import, device: &str) -> Result<()> {
     let mut mine = Pages::read();
     if !import.whole && mine.of(device).len() + import.pages.of("").len() > MOST {
-        return Err(format!("There is no room: {MOST} pages is the most. Remove one first."));
+        return Err(say!("There is no room: {} pages is the most. Remove one first.", MOST));
     }
     // Under new names, and only what Windows can read as a picture. The rest gets its usual icon.
     let pictures = import.pictures.iter().filter_map(|(name, bytes)| Some((name.clone(), picture::keep_bytes(bytes).ok()?)));

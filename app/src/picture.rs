@@ -1,4 +1,6 @@
 //! The user's own pictures for buttons: choosing a file and keeping a small copy.
+use crate::words::t;
+use crate::say;
 use std::path::PathBuf;
 use windows::{
     Win32::{
@@ -44,15 +46,16 @@ pub fn save_as(name: &str) -> Option<String> {
 
 fn ask(kind: Files, new: Option<&str>) -> Option<String> {
     let (name, files) = match kind {
-        Files::Program => (w!("Programs"), w!("*.exe")),
-        Files::Picture => (w!("Pictures"), w!("*.png;*.jpg;*.jpeg;*.bmp")),
-        Files::Setup => (w!("Second Screen setup"), w!("*.json")),
+        Files::Program => (t("Programs"), w!("*.exe")),
+        Files::Picture => (t("Pictures"), w!("*.png;*.jpg;*.jpeg;*.bmp")),
+        Files::Setup => (t("Second Screen setup"), w!("*.json")),
     };
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let class = if new.is_some() { &FileSaveDialog } else { &FileOpenDialog };
         let dialog: IFileDialog = CoCreateInstance(class, None, CLSCTX_INPROC_SERVER).ok()?;
-        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: name, pszSpec: files }]).ok()?;
+        let name = HSTRING::from(name);
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: files }]).ok()?;
         let mut options = dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM;
         if let Some(new) = new {
             // A page's name can have letters that files can't.
@@ -82,7 +85,7 @@ pub fn keep_bytes(bytes: &[u8]) -> std::result::Result<String, String> {
 
 /// Keeps the middle square of a picture, small; gives its name.
 pub fn keep(from: &str) -> std::result::Result<String, String> {
-    let text = |e: &dyn std::fmt::Display| format!("That picture can't be used: {e}");
+    let text = |e: &dyn std::fmt::Display| say!("That picture can't be used: {}", e);
     std::fs::create_dir_all(folder()).map_err(|e| text(&e))?;
     let mut random = [0u8; 8];
     getrandom::fill(&mut random).map_err(|e| text(&e))?;

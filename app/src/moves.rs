@@ -1,4 +1,5 @@
 //! Moves windows between the PC's screens and a device's.
+use crate::words::t;
 use crate::{
     cursor, desk::Screen, display, front, system,
     engine::{Device, Engine, Result},
@@ -138,11 +139,11 @@ fn middle(from: &Screen, r: RECT, to: &Screen) -> RECT {
 
 /// Sends the window in front to this device, or back when it is there.
 pub fn send(device: &str) -> Result<()> {
-    let window = front::current().ok_or("No window is in front")?;
+    let window = front::current().ok_or(t("No window is in front"))?;
     let screens = display::screens(&Engine::new()?.devices()?);
-    let to = screens.iter().find(|s| s.id == device).ok_or("The device is no display now")?;
-    let from = screen_of(window, &screens).ok_or("The window is on no screen")?;
-    let (r, full) = rect(window).ok_or("The window can't be read")?;
+    let to = screens.iter().find(|s| s.id == device).ok_or(t("The device is no display now"))?;
+    let from = screen_of(window, &screens).ok_or(t("The window is on no screen"))?;
+    let (r, full) = rect(window).ok_or(t("The window can't be read"))?;
     let (key, mut sent) = (window.0 as isize, SENT.lock().unwrap());
     let sent = sent.get_or_insert_default();
     sent.retain(|id, _| unsafe { IsWindow(Some(HWND(*id as *mut _))) }.as_bool());
@@ -151,7 +152,7 @@ pub fn send(device: &str) -> Result<()> {
         put(window, middle(from, r, to), full);
         return Ok(());
     }
-    let main = screens.iter().find(|s| s.main && !s.device).or(screens.iter().find(|s| !s.device)).ok_or("No other screen")?;
+    let main = screens.iter().find(|s| s.main && !s.device).or(screens.iter().find(|s| !s.device)).ok_or(t("No other screen"))?;
     // Its old place can be gone with its screen.
     let seen = |r: &RECT| screens.iter().any(|s| !s.device && r.left < s.left + s.width && r.right > s.left && r.top < s.top + s.height && r.bottom > s.top);
     let (back, full) = sent.remove(&key).filter(|(r, _)| seen(r)).unwrap_or((middle(from, r, main), full));

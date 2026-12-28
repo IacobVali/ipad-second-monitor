@@ -1,4 +1,5 @@
 //! Replaces the app with a newer release from GitHub.
+use crate::say;
 use crate::{engine::Result, install};
 use serde_json::Value;
 use std::{fs, path::Path};
@@ -37,7 +38,7 @@ pub fn install(update: &Update) -> Result<()> {
     let data = install::download(&update.url, &update.sha256)?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     replace(&exe, &data).map_err(|e| {
-        format!("Could not replace {}: {e}. Move the app to a folder of your own, such as Documents, and try again.", exe.display())
+        say!("Could not replace {}: {}. Move the app to a folder of your own, such as Documents, and try again.", exe.display(), e)
     })
 }
 

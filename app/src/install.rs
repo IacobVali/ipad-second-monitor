@@ -1,4 +1,6 @@
 //! Installs the engine and VB-CABLE. Runs as administrator (`--install`).
+use crate::words::t;
+use crate::say;
 use crate::{
     audio,
     engine::{self, Result, SERVICE},
@@ -49,18 +51,18 @@ pub fn get(url: &str, seconds: u64) -> Result<Vec<u8>> {
     agent(seconds)
         .get(url)
         .call()
-        .map_err(|e| format!("Could not download {url}: {e}"))?
+        .map_err(|e| say!("Could not download {}: {}", url, e))?
         .body_mut()
         .as_reader()
         .read_to_end(&mut data)
-        .map_err(|e| format!("Download stopped: {e}"))?;
+        .map_err(|e| say!("Download stopped: {}", e))?;
     Ok(data)
 }
 
 pub fn download(url: &str, sha256: &str) -> Result<Vec<u8>> {
     let data = get(url, 900)?;
     if !matches(&data, sha256) {
-        return Err(format!("{url} is not the expected file; nothing was run"));
+        return Err(say!("{} is not the expected file; nothing was run", url));
     }
     Ok(data)
 }
@@ -91,7 +93,7 @@ pub fn request() -> Result<()> {
     }
     match crate::system::elevated(&format!("--install \"{}\"", file.display()))? {
         0 => Ok(()),
-        _ => Err(fs::read_to_string(log()).unwrap_or_else(|_| "The installation did not finish".into())),
+        _ => Err(fs::read_to_string(log()).unwrap_or_else(|_| t("The installation did not finish").into())),
     }
 }
 
@@ -127,7 +129,7 @@ fn install(password: &Path) -> Result<()> {
             .status()
             .map_err(text)?;
         if !done.success() || !host().exists() {
-            return Err(format!("The engine's setup failed ({done})"));
+            return Err(say!("The engine's setup failed ({})", done));
         }
     }
     if !fs::read(host()).is_ok_and(|data| matches(&data, HOST.sha256)) {
@@ -150,7 +152,7 @@ fn install(password: &Path) -> Result<()> {
     allow_user_to_start()?;
     let host = host();
     if hidden(&host.to_string_lossy(), &["--creds", "app", password.trim()]) != Some(0) {
-        return Err("Could not set the engine's password".into());
+        return Err(t("Could not set the engine's password").into());
     }
     copy_certificate()?;
     if !cable_ready() {
@@ -158,7 +160,7 @@ fn install(password: &Path) -> Result<()> {
         fs::write(&zip, download(CABLE.url, CABLE.sha256)?).map_err(text)?;
         let (zip, to) = (zip.to_string_lossy(), work.to_string_lossy());
         if hidden("tar.exe", &["-xf", &zip, "-C", &to]) != Some(0) {
-            return Err("Could not unpack VB-CABLE".into());
+            return Err(t("Could not unpack VB-CABLE").into());
         }
         Command::new(work.join("VBCABLE_Setup_x64.exe"))
             .args(["-i", "-h"])
@@ -181,7 +183,7 @@ fn copy_certificate() -> Result<()> {
         }
         std::thread::sleep(Duration::from_millis(500));
     }
-    Err("The engine did not start".into())
+    Err(t("The engine did not start").into())
 }
 
 /// Lets the signed-in person start and stop this one service.
@@ -190,7 +192,7 @@ fn allow_user_to_start() -> Result<()> {
     let rights = with_user_start(String::from_utf8_lossy(&out.stdout).trim());
     match rights.filter(|r| hidden("sc.exe", &["sdset", SERVICE, r]) == Some(0)) {
         Some(_) => Ok(()),
-        None => Err("Could not set who may start the engine".into()),
+        None => Err(t("Could not set who may start the engine").into()),
     }
 }
 

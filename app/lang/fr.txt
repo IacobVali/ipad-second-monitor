@@ -1,0 +1,1208 @@
+The file can't be saved: {}
+Impossible d'enregistrer le fichier : {}
+
+That file is too large for a setup
+Ce fichier est trop gros pour une configuration
+
+That file isn't from Second Screen
+Ce fichier ne vient pas de Second Screen
+
+That file needs a newer Second Screen. Update it first.
+Ce fichier demande un Second Screen plus récent. Mettez-le d'abord à jour.
+
+There is no page in that file
+Il n'y a aucune page dans ce fichier
+
+There is no room: {} pages is the most. Remove one first.
+Plus de place : {} pages au maximum. Supprimez-en d'abord une.
+
+Open a device as a display first. Then you can show here where it stands.
+Ouvrez d'abord un appareil comme écran. Vous pourrez ensuite montrer ici où il se trouve.
+
+It goes to a screen only where that one stands, and moves equally fast on all of them.
+Elle passe sur un écran seulement là où il se trouve, et va aussi vite sur tous.
+
+The mouse follows your desk
+La souris suit votre bureau
+
+First give the size of each screen below.
+Donnez d'abord la taille de chaque écran ci-dessous.
+
+Off for now: a screen stands where the mouse can't reach it. Move it beside, above or below another one.
+Désactivé pour l'instant : la souris ne peut pas atteindre un écran. Placez-le à côté, au-dessus ou en dessous d'un autre.
+
+Games that hold the mouse, and programs running as administrator, keep Windows' own rules.
+Les jeux qui retiennent la souris et les programmes lancés en administrateur gardent les règles de Windows.
+
+Drag each screen to where it stands, or click it and use the arrow keys.
+Faites glisser chaque écran là où il se trouve, ou cliquez dessus et utilisez les flèches.
+
+Real sizes
+Tailles réelles
+
+From corner to corner, without the frame.
+D'un coin à l'autre, sans le cadre.
+
+{} inch
+{} pouces
+
+Move {}
+Déplacer {}
+
+Text size
+Taille du texte
+
+Matches
+Correspond
+
+{}: {}% now, {}% recommended
+{} : {} % actuellement, {} % recommandés
+
+Try {}%
+Essayer {} %
+
+Recommended: text about as big as on {}.
+Recommandé : un texte à peu près aussi grand que sur {}.
+
+Windows didn't take the new size. Choose {}% under Scale in its display settings.
+Windows n'a pas pris la nouvelle taille. Choisissez {} % sous Mise à l'échelle dans ses paramètres d'affichage.
+
+Open display settings
+Ouvrir les paramètres d'affichage
+
+Close
+Fermer
+
+Is {}% OK?
+{} %, ça va ?
+
+It goes back to {}% in {} seconds.
+Retour à {} % dans {} secondes.
+
+Keep it
+Garder
+
+Go back
+Revenir
+
+That's right
+C'est exact
+
+Size of {}
+Taille de {}
+
+Is this its size?
+Est-ce la bonne taille ?
+
+The Client ID is a long number. Copy it from the OAuth2 page.
+Le Client ID est un long nombre. Copiez-le depuis la page OAuth2.
+
+Discord gave no permission
+Discord n'a pas donné l'autorisation
+
+Discord didn't say whether you're muted
+Discord n'a pas dit si votre micro est coupé
+
+Discord's website: {}
+Site de Discord : {}
+
+This Client Secret doesn't belong to this Client ID. Copy both from the same OAuth2 page.
+Ce Client Secret ne correspond pas à ce Client ID. Copiez les deux depuis la même page OAuth2.
+
+Discord refused: {}. {} The redirect must be exactly {}, and saved.
+Discord a refusé : {}. {} Le redirect doit être exactement {}, et enregistré.
+
+Open Discord first, then try again.
+Ouvrez d'abord Discord, puis réessayez.
+
+Discord sent something unknown
+Discord a envoyé quelque chose d'inconnu
+
+closed the connection
+a fermé la connexion
+
+This PC's screen
+Écran de ce PC
+
+Minutes
+Minutes
+
+Button
+Bouton
+
+Pages
+Pages
+
+Add a page
+Ajouter une page
+
+Page {}
+Page {}
+
+{} pages is the most that fit.
+{} pages au maximum.
+
+Change the page with
+Changer de page avec
+
+Page buttons
+Boutons de page
+
+Swiping
+Balayage
+
+Both
+Les deux
+
+The grid of a page is for the full-screen controls. Beside a monitor, the buttons are in one row or two columns.
+La grille d'une page sert aux commandes en plein écran. À côté d'un écran, les boutons sont sur une ligne ou deux colonnes.
+
+Off: all devices show the same pages.
+Désactivé : tous les appareils montrent les mêmes pages.
+
+Each device has its own pages
+Chaque appareil a ses propres pages
+
+Page
+Page
+
+Remove the page {}
+Supprimer la page {}
+
+Save the page {} in a file, for a friend
+Enregistrer la page {} dans un fichier, pour un ami
+
+Grid
+Grille
+
+Buttons {}
+Boutons {}
+
+Shows while {} is in front
+S'affiche quand {} est au premier plan
+
+Don't follow {}
+Ne plus suivre {}
+
+No name
+Sans nom
+
+Remove {}
+Supprimer {}
+
+Change {}
+Modifier {}
+
+Show with a program
+Afficher avec un programme
+
+Move {}: drag it, or use the up and down keys
+Déplacer {} : faites-le glisser ou utilisez les flèches haut et bas
+
+Name
+Nom
+
+Color
+Couleur
+
+Icon
+Icône
+
+Automatic
+Automatique
+
+Symbol
+Symbole
+
+My picture
+Mon image
+
+The app's own icon, or a symbol for what the button does.
+L'icône de l'application, ou un symbole pour ce que fait le bouton.
+
+The app keeps a small copy. Click My picture to choose another.
+L'application garde une petite copie. Cliquez sur Mon image pour en choisir une autre.
+
+When you tap it
+Quand vous le touchez
+
+Timer
+Minuteur
+
+Wait
+Attendre
+
+Seconds to wait
+Secondes d'attente
+
+Remove step {}
+Supprimer l'étape {}
+
+Move step {} up
+Monter l'étape {}
+
+Nothing yet. Add what it should do.
+Rien pour l'instant. Ajoutez ce qu'il doit faire.
+
+Asks for a second tap, because it can disconnect a device that uses this PC's hotspot.
+Demande un deuxième appui, car il peut déconnecter un appareil qui utilise le point d'accès de ce PC.
+
+Steps run one after another. After an app, add a wait before a shortcut for it.
+Les étapes se suivent. Après une application, ajoutez une attente avant un raccourci pour elle.
+
+{} steps is the most.
+{} étapes au maximum.
+
+Open an app
+Ouvrir une application
+
+Open {}
+Ouvrir {}
+
+App
+Application
+
+Shortcut
+Raccourci
+
+Website or file
+Site ou fichier
+
+Switch
+Interrupteur
+
+Show this page while a program is in front:
+Afficher cette page quand un programme est au premier plan :
+
+These are open now. When you leave the program, the page from before comes back.
+Ceux-ci sont ouverts. Quand vous quittez le programme, la page d'avant revient.
+
+Choose a file
+Choisir un fichier
+
+Cancel
+Annuler
+
+Find
+Chercher
+
+Name of the app
+Nom de l'application
+
+Not found. For a program that isn't in the Start menu, use Website or file.
+Introuvable. Pour un programme absent du menu Démarrer, utilisez Site ou fichier.
+
+Done
+Terminé
+
+Press the keys now. Esc stops.
+Appuyez sur les touches maintenant. Échap arrête.
+
+Record
+Enregistrer
+
+Key
+Touche
+
+Goes to the window you're using on the PC, unless that one runs as administrator.
+Va à la fenêtre que vous utilisez sur le PC, sauf si elle est lancée en administrateur.
+
+Add
+Ajouter
+
+Address
+Adresse
+
+example.com or C:\folder\file
+example.com ou C:\dossier\fichier
+
+Sound here plays the PC's sound on the device you tap, while it is open as a display. Away off means Home. Microphone mutes it for every program. Window here sends the window you're using to the device, and back with a second tap. Next speaker changes where the PC's own sound plays. A switch is blue while it's on, a muted microphone red.
+Son ici joue le son du PC sur l'appareil que vous touchez, tant qu'il est ouvert comme écran. Absent désactivé veut dire Maison. Micro le coupe pour tous les programmes. Fenêtre ici envoie la fenêtre que vous utilisez sur l'appareil, et un deuxième appui la ramène. Haut-parleur suivant change où joue le son du PC. Un interrupteur est bleu quand il est activé, un micro coupé est rouge.
+
+Scenes
+Scènes
+
+Open OBS to see its scenes here.
+Ouvrez OBS pour voir ses scènes ici.
+
+Red while recording or streaming, blue for the scene that shows. Stream needs a second tap to start and to stop.
+Rouge pendant l'enregistrement ou la diffusion, bleu pour la scène affichée. Diffuser demande un deuxième appui pour démarrer et pour arrêter.
+
+{} min
+{} min
+
+Counts down on the button, then rings where the PC's sound plays. Tap twice to stop it early.
+Décompte sur le bouton, puis sonne là où joue le son du PC. Touchez deux fois pour l'arrêter avant.
+
+Not installed yet
+Pas encore installé
+
+The engine refused
+Le moteur a refusé
+
+The hotspot could not start: {}
+Le point d'accès n'a pas pu démarrer : {}
+
+The hotspot needs this PC to be online first
+Le point d'accès demande que ce PC soit d'abord en ligne
+
+The hotspot could not start (Windows status {})
+Le point d'accès n'a pas pu démarrer (état Windows {})
+
+Could not download {}: {}
+Impossible de télécharger {} : {}
+
+Download stopped: {}
+Téléchargement interrompu : {}
+
+{} is not the expected file; nothing was run
+{} n'est pas le fichier attendu ; rien n'a été lancé
+
+The installation did not finish
+L'installation ne s'est pas terminée
+
+The engine's setup failed ({})
+L'installation du moteur a échoué ({})
+
+Could not set the engine's password
+Impossible de définir le mot de passe du moteur
+
+Could not unpack VB-CABLE
+Impossible de décompresser VB-CABLE
+
+The engine did not start
+Le moteur n'a pas démarré
+
+Could not set who may start the engine
+Impossible de définir qui peut démarrer le moteur
+
+No window is in front
+Aucune fenêtre au premier plan
+
+The device is no display now
+L'appareil n'est pas un écran actuellement
+
+The window is on no screen
+La fenêtre n'est sur aucun écran
+
+The window can't be read
+Impossible de lire la fenêtre
+
+No other screen
+Aucun autre écran
+
+Stream
+Diffuser
+
+Pause recording
+Mettre en pause
+
+OBS scene {}
+Scène OBS {}
+
+No OBS
+Pas d'OBS
+
+Not recording
+Pas d'enregistrement
+
+No such scene
+Scène absente
+
+OBS isn't connected
+OBS n'est pas connecté
+
+OBS's settings weren't found. Install or update OBS, open it once and try again.
+Les paramètres d'OBS sont introuvables. Installez ou mettez à jour OBS, ouvrez-le une fois et réessayez.
+
+OBS's settings can't be read
+Impossible de lire les paramètres d'OBS
+
+OBS doesn't let programs in yet. In OBS, open Tools, WebSocket Server Settings, turn on Enable WebSocket server and click OK.
+OBS ne laisse pas encore entrer les programmes. Dans OBS, ouvrez Tools, WebSocket Server Settings, activez Enable WebSocket server et cliquez sur OK.
+
+OBS doesn't answer. Open it first, then try again.
+OBS ne répond pas. Ouvrez-le d'abord, puis réessayez.
+
+Something other than OBS answered
+Autre chose qu'OBS a répondu
+
+OBS closed
+OBS s'est fermé
+
+OBS sent too much
+OBS a envoyé trop de données
+
+OBS didn't accept its own password. Restart OBS and try again.
+OBS n'a pas accepté son propre mot de passe. Redémarrez OBS et réessayez.
+
+OBS closed the connection
+OBS a fermé la connexion
+
+Gray
+Gris
+
+Red
+Rouge
+
+Orange
+Orange
+
+Yellow
+Jaune
+
+Green
+Vert
+
+Teal
+Turquoise
+
+Purple
+Violet
+
+Pink
+Rose
+
+Home
+Maison
+
+Study
+Études
+
+Book
+Livre
+
+Document
+Document
+
+Folder
+Dossier
+
+Calendar
+Calendrier
+
+Calculator
+Calculatrice
+
+Code
+Code
+
+Command line
+Ligne de commande
+
+Keyboard
+Clavier
+
+Globe
+Globe
+
+Mail
+E-mail
+
+Message
+Message
+
+People
+Personnes
+
+Phone
+Téléphone
+
+Microphone
+Micro
+
+Headphones
+Casque
+
+Volume
+Volume
+
+Mute
+Muet
+
+Music
+Musique
+
+Play
+Lecture
+
+Pause
+Pause
+
+Video
+Vidéo
+
+Camera
+Appareil photo
+
+Game
+Jeu
+
+Star
+Étoile
+
+Lightning
+Éclair
+
+Light bulb
+Ampoule
+
+Sun
+Soleil
+
+Moon
+Lune
+
+Palette
+Palette
+
+Shop
+Boutique
+
+Search
+Recherche
+
+Save
+Enregistrer
+
+Copy
+Copier
+
+Settings
+Paramètres
+
+Lock
+Cadenas
+
+Power
+Marche/Arrêt
+
+Wi-Fi
+Wi-Fi
+
+Airplane
+Avion
+
+Press {}
+Appuyer sur {}
+
+Wait {} s
+Attendre {} s
+
+Timer {} min
+Minuteur {} min
+
+Programs
+Programmes
+
+Pictures
+Images
+
+Second Screen setup
+Configuration Second Screen
+
+That picture can't be used: {}
+Impossible d'utiliser cette image : {}
+
+Away
+Absent
+
+A sound test is running
+Un test de son est en cours
+
+Processor
+Processeur
+
+Graphics
+Graphismes
+
+Memory
+Mémoire
+
+{} of {} GB
+{} sur {} Go
+
+Network
+Réseau
+
+Battery
+Batterie
+
+Plugged in
+Sur secteur
+
+On battery
+Sur batterie
+
+Tap again
+Touchez encore
+
+Nothing playing
+Rien en lecture
+
+Add buttons in Second Screen on the PC
+Ajoutez des boutons dans Second Screen sur le PC
+
+Muted
+Coupé
+
+Sound here
+Son ici
+
+Hotspot
+Point d'accès
+
+Window here
+Fenêtre ici
+
+Laptop screen
+Écran du portable
+
+Next speaker
+Haut-parleur suivant
+
+No display
+Pas d'écran
+
+Not on yet
+Pas encore actif
+
+Only screen
+Seul écran
+
+Not there
+Absent ici
+
+No speaker
+Pas de haut-parleur
+
+No mic
+Pas de micro
+
+Windows didn't change the screen
+Windows n'a pas changé l'écran
+
+Windows permission was not given
+L'autorisation de Windows n'a pas été donnée
+
+Time's up
+Temps écoulé
+
+{} s
+{} s
+
+Open
+Ouvrir
+
+Quit
+Quitter
+
+Mute the microphone
+Couper le micro
+
+For every program at once.
+Pour tous les programmes à la fois.
+
+Discord mute and deafen
+Discord : couper micro et son
+
+Shown while Discord is open.
+S'affiche quand Discord est ouvert.
+
+TeamSpeak mute and deafen
+TeamSpeak : couper micro et son
+
+Shown while TeamSpeak 3 is open. Works while you're on a server.
+S'affiche quand TeamSpeak 3 est ouvert. Fonctionne quand vous êtes sur un serveur.
+
+Lock this PC
+Verrouiller ce PC
+
+iPad or iPhone
+iPad ou iPhone
+
+Finish the setup
+Terminer l'installation
+
+Screen streaming (Rubylight)
+Diffusion de l'écran (Rubylight)
+
+Sound cable (VB-CABLE)
+Câble audio (VB-CABLE)
+
+Installed
+Installé
+
+Missing
+Manquant
+
+Installing. Windows may ask for permission, and the screen may flicker.
+Installation en cours. Windows peut demander l'autorisation, et l'écran peut clignoter.
+
+Install what's missing
+Installer ce qui manque
+
+If VB-CABLE was just installed, restart Windows.
+Si VB-CABLE vient d'être installé, redémarrez Windows.
+
+Downloading the new version…
+Téléchargement de la nouvelle version…
+
+Version {} is ready
+La version {} est prête
+
+Restarts the app. Screens disconnect for a moment.
+Redémarre l'application. Les écrans se déconnectent un instant.
+
+Update to {}
+Passer à la version {}
+
+Sound plays on
+Le son joue sur
+
+This PC
+Ce PC
+
+Plays on this PC until that device is open as a display.
+Joue sur ce PC jusqu'à ce que l'appareil soit ouvert comme écran.
+
+Small
+Petit
+
+Medium
+Moyen
+
+Large
+Grand
+
+Size
+Taille
+
+Custom
+Autre
+
+% of the screen
+% de l'écran
+
+Place
+Position
+
+Bottom
+En bas
+
+Top
+En haut
+
+Left
+À gauche
+
+Right
+À droite
+
+Hide by itself
+Se masque tout seul
+
+Like the Windows taskbar. Tap that edge to bring it back.
+Comme la barre des tâches de Windows. Touchez le bord pour la faire revenir.
+
+Used the next time the device opens Display + Controls.
+S'appliquera la prochaine fois que l'appareil ouvrira Display + Controls.
+
+Still robotic at 5 Mbps on {}
+Toujours robotique à 5 Mbps sur {}
+
+Lower the bitrate on the device itself:
+Baissez le débit sur l'appareil lui-même :
+
+1. Close the screen in Moonlight and open its Settings (the gear).
+1. Fermez l'écran dans Moonlight et ouvrez ses paramètres (la roue dentée).
+
+2. Set "Bitrate" to 5 Mbps or lower. 60 FPS instead of 120 also helps.
+2. Réglez « Bitrate » sur 5 Mbps ou moins. 60 FPS au lieu de 120 aide aussi.
+
+3. Open the screen again and repeat the test, closer to this PC.
+3. Rouvrez l'écran et refaites le test, plus près de ce PC.
+
+slow: the Wi-Fi is the likely cause
+lent : le Wi-Fi est la cause probable
+
+Wi-Fi delay now: {} ms ({}).
+Délai du Wi-Fi actuellement : {} ms ({}).
+
+Sound test on {}
+Test du son sur {}
+
+A melody plays there now at {} Mbps. Listen for a few seconds: how does it sound?
+Une mélodie y joue maintenant à {} Mbps. Écoutez quelques secondes : comment est le son ?
+
+Sharp
+Net
+
+Robotic
+Robotique
+
+Your screens
+Vos écrans
+
+Add a device
+Ajouter un appareil
+
+No devices yet
+Aucun appareil pour l'instant
+
+Turn an iPad, a phone or another tablet into a screen for this PC.
+Faites d'un iPad, d'un téléphone ou d'une autre tablette un écran pour ce PC.
+
+Add your first device
+Ajouter votre premier appareil
+
+Your desk
+Votre bureau
+
+On: the mouse goes to each screen where it really stands.
+Activé : la souris passe sur chaque écran là où il se trouve vraiment.
+
+Off: the mouse goes by Windows' own picture.
+Désactivé : la souris suit la disposition de Windows.
+
+Off. Choose programs that go back to a device when it connects.
+Désactivé. Choisissez les programmes qui retournent sur un appareil quand il se connecte.
+
+On for 1 program.
+Activé pour 1 programme.
+
+On for {} programs.
+Activé pour {} programmes.
+
+Programs return
+Retour des programmes
+
+Connected
+Connecté
+
+Not connected
+Non connecté
+
+Open Moonlight to connect
+Ouvrez Moonlight pour vous connecter
+
+Controls only
+Commandes seulement
+
+Taps
+Appuis
+
+Disconnect
+Déconnecter
+
+Settings and Remove
+Paramètres et suppression
+
+Settings for {}
+Paramètres de {}
+
+Back
+Retour
+
+Screen
+Écran
+
+{} Mbps now, limit {}
+{} Mbps actuellement, limite {}
+
+Taps work on its display
+Les appuis agissent sur son écran
+
+Like a finger on a touchscreen. The controls work either way.
+Comme un doigt sur un écran tactile. Les commandes marchent dans tous les cas.
+
+Sound quality
+Qualité du son
+
+Does its sound seem robotic?
+Le son semble-t-il robotique ?
+
+Test sound
+Tester le son
+
+Open it as a display to test its sound.
+Ouvrez-le comme écran pour tester le son.
+
+Sharp up to {} Mbps
+Net jusqu'à {} Mbps
+
+Moonlight's own setting counts again the next time this device connects.
+Le réglage de Moonlight comptera de nouveau à la prochaine connexion de cet appareil.
+
+Remove this limit
+Supprimer cette limite
+
+Controls in Display + Controls
+Commandes dans Display + Controls
+
+Really remove?
+Vraiment supprimer ?
+
+Remove this device
+Supprimer cet appareil
+
+A device wants to connect
+Un appareil veut se connecter
+
+From {}. Type the PIN it shows.
+Depuis {}. Tapez le code PIN qu'il affiche.
+
+Allow
+Autoriser
+
+1. Get Moonlight
+1. Obtenir Moonlight
+
+Point the device's camera at this code to get Moonlight, the free app that shows the screen.
+Dirigez l'appareil photo de l'appareil vers ce code pour obtenir Moonlight, l'application gratuite qui affiche l'écran.
+
+Code for Moonlight on {}: {}
+Code pour Moonlight sur {} : {}
+
+Or search for Moonlight Game Streaming in the App Store or Google Play.
+Ou cherchez Moonlight Game Streaming dans l'App Store ou Google Play.
+
+2. Join the same network
+2. Rejoindre le même réseau
+
+Put the device on the same Wi-Fi as this PC, or on this PC's hotspot.
+Mettez l'appareil sur le même Wi-Fi que ce PC, ou sur le point d'accès de ce PC.
+
+3. Add this PC in Moonlight
+3. Ajouter ce PC dans Moonlight
+
+Use one of these addresses:
+Utilisez une de ces adresses :
+
+on this PC's hotspot
+sur le point d'accès de ce PC
+
+4. Type the PIN here
+4. Taper le code PIN ici
+
+Moonlight shows a PIN, and this window asks for it.
+Moonlight affiche un code PIN, et cette fenêtre le demande.
+
+Then open "Second Display", "Controls" or "Display + Controls" in Moonlight.
+Ouvrez ensuite « Second Display », « Controls » ou « Display + Controls » dans Moonlight.
+
+Volume sliders
+Curseurs de volume
+
+Programs with sound that is open now, and the ones you turned off. This PC always has its slider.
+Les programmes avec du son ouverts maintenant, et ceux que vous avez désactivés. Ce PC a toujours son curseur.
+
+When a device connects as a display, the windows of these programs go back to where they were on it. When it leaves, they return to this PC's screens.
+Quand un appareil se connecte comme écran, les fenêtres de ces programmes y reprennent leur place. Quand il part, elles reviennent sur les écrans de ce PC.
+
+These are open now or turned on. To set a place, move the window there once and leave it for a few seconds. Programs running as administrator can't be moved.
+Ceux-ci sont ouverts ou activés. Pour fixer une place, mettez-y la fenêtre une fois et laissez-la quelques secondes. Les programmes lancés en administrateur ne peuvent pas être déplacés.
+
+Speakers
+Haut-parleurs
+
+The Next speaker button goes through these. Add it to one of your pages, under Switch.
+Le bouton Haut-parleur suivant passe par ceux-ci. Ajoutez-le à une de vos pages, sous Interrupteur.
+
+The controls
+Les commandes
+
+Your own buttons for apps, shortcuts, websites and more.
+Vos propres boutons pour des applications, raccourcis, sites et plus.
+
+Choose which programs have one.
+Choisissez quels programmes en ont un.
+
+Choose which ones the Next speaker button goes through.
+Choisissez par lesquels passe le bouton Haut-parleur suivant.
+
+Connected: its buttons are in Pages.
+Connecté : ses boutons sont dans Pages.
+
+Record, stream and change scenes with buttons.
+Enregistrez, diffusez et changez de scène avec des boutons.
+
+PC status page
+Page d'état du PC
+
+Processor, graphics, memory, network and battery, measured only while the page shows.
+Processeur, graphismes, mémoire, réseau et batterie, mesurés seulement quand la page est affichée.
+
+Extra buttons in the controls
+Boutons en plus dans les commandes
+
+Connected: the buttons show when you're muted.
+Connecté : les boutons montrent quand votre micro est coupé.
+
+Needs a short setup in Discord, once.
+Demande une fois une courte configuration dans Discord.
+
+Set up Discord
+Configurer Discord
+
+Discord buttons
+Boutons Discord
+
+Make them work
+Les faire fonctionner
+
+In Discord, open Settings, Keybinds, and click Add a Keybind.
+Dans Discord, ouvrez Settings, Keybinds et cliquez sur Add a Keybind.
+
+1. Choose "Toggle Mute", click Record Keybind, then tap the Discord microphone on your device.
+1. Choisissez « Toggle Mute », cliquez sur Record Keybind, puis touchez le micro Discord sur votre appareil.
+
+2. Do the same with "Toggle Deafen" and the headphones.
+2. Faites de même avec « Toggle Deafen » et le casque.
+
+Show when you're muted
+Montrer quand votre micro est coupé
+
+Discord tells this only to an application of your own. It's free.
+Discord ne le dit qu'à une application à vous. C'est gratuit.
+
+1. On Discord's website, click New Application. Any name will do.
+1. Sur le site de Discord, cliquez sur New Application. N'importe quel nom convient.
+
+Open website
+Ouvrir le site
+
+2. On its OAuth2 page, add the redirect {} and save.
+2. Sur sa page OAuth2, ajoutez le redirect {} et enregistrez.
+
+3. Copy the Client ID and the Client Secret from that page. The secret is saved only on this PC.
+3. Copiez le Client ID et le Client Secret de cette page. Le secret n'est enregistré que sur ce PC.
+
+Now click Authorize in Discord.
+Cliquez maintenant sur Authorize dans Discord.
+
+Connect
+Connecter
+
+Add the buttons in Pages, under OBS. They work while OBS is open.
+Ajoutez les boutons dans Pages, sous OBS. Ils marchent quand OBS est ouvert.
+
+1. In OBS, open Tools, then WebSocket Server Settings.
+1. Dans OBS, ouvrez Tools, puis WebSocket Server Settings.
+
+2. Turn on Enable WebSocket server and click OK.
+2. Activez Enable WebSocket server et cliquez sur OK.
+
+3. Click Connect here.
+3. Cliquez ici sur Connecter.
+
+Connect reads the port and the password from OBS's settings on this PC. The password isn't copied, and never leaves this PC.
+Connecter lit le port et le mot de passe dans les paramètres d'OBS sur ce PC. Le mot de passe n'est pas copié et ne quitte jamais ce PC.
+
+Your setup
+Votre configuration
+
+Pages, buttons and settings in one file
+Pages, boutons et réglages dans un seul fichier
+
+Open a file
+Ouvrir un fichier
+
+For another PC, or as a copy. A page from a friend opens here too. Discord's secret and your devices' pairing are never in the file.
+Pour un autre PC, ou comme copie. La page d'un ami s'ouvre aussi ici. Le secret de Discord et l'association de vos appareils ne sont jamais dans le fichier.
+
+Saved: {}
+Enregistré : {}
+
+Open this setup?
+Ouvrir cette configuration ?
+
+Add this page?
+Ajouter cette page ?
+
+Its buttons can start programs on this PC. Only continue if you trust who made the file, and look at what they do:
+Ses boutons peuvent lancer des programmes sur ce PC. Continuez seulement si vous faites confiance à l'auteur du fichier, et regardez ce qu'ils font :
+
+Shows with {}
+S'affiche avec {}
+
+This replaces your pages, buttons and settings. Save your own setup first if you want to go back.
+Cela remplace vos pages, boutons et réglages. Enregistrez d'abord votre configuration si vous voulez pouvoir revenir.
+
+The page goes to {}. To choose another device, open Pages first.
+La page va sur {}. Pour choisir un autre appareil, ouvrez d'abord Pages.
+
+Replace my setup
+Remplacer ma configuration
+
+Add the page
+Ajouter la page
+
+Each place remembers the hotspot, where the sound plays and how the controls look.
+Chaque lieu retient le point d'accès, où joue le son et l'aspect des commandes.
+
+Start with Windows
+Démarrer avec Windows
+
+On
+Activé
+
+Not on yet. This PC must be online.
+Pas encore actif. Ce PC doit être en ligne.
+
+Off
+Désactivé
+
+Laptop hotspot
+Point d'accès du portable
+
+Language
+Langue
+
+Like Windows
+Comme Windows
+
+After a tap, go back to the window I was using
+Après un appui, revenir à la fenêtre que j'utilisais
+
+Change
+Modifier
+
+Change: {}
+Modifier : {}
+
+Starting…
+Démarrage…
+
+Version {}
+Version {}
+
+Stops all screens. Closing the window keeps them running.
+Arrête tous les écrans. Si vous fermez la fenêtre, ils continuent.
+
+Closing this window keeps the screens running. Quit stops them.
+Si vous fermez cette fenêtre, les écrans continuent. Quitter les arrête.
+
+Could not replace {}: {}. Move the app to a folder of your own, such as Documents, and try again.
+Impossible de remplacer {} : {}. Déplacez l'application dans un dossier à vous, comme Documents, et réessayez.
+
+normal
+normal
+
+minutes
+minutes
+
+seconds
+secondes
+
+across
+en largeur
+
+down
+en hauteur
+
+size?
+taille ?
+
+inch
+pouces

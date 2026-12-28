@@ -1,4 +1,6 @@
 //! Windows' mobile hotspot.
+use crate::words::t;
+use crate::say;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use windows::{
     Networking::{
@@ -33,13 +35,13 @@ pub fn is_on() -> Result<bool> {
 }
 
 pub fn start() -> std::result::Result<(), String> {
-    let text = |e: windows::core::Error| format!("The hotspot could not start: {}", e.message());
-    let manager = manager().map_err(|_| "The hotspot needs this PC to be online first")?;
+    let text = |e: windows::core::Error| say!("The hotspot could not start: {}", e.message());
+    let manager = manager().map_err(|_| t("The hotspot needs this PC to be online first"))?;
     if manager.TetheringOperationalState().map_err(text)? != TetheringOperationalState::On {
         let result = manager.StartTetheringAsync().and_then(|o| o.join()).map_err(text)?;
         let status = result.Status().map_err(text)?;
         if status != TetheringOperationStatus::Success {
-            return Err(format!("The hotspot could not start (Windows status {})", status.0));
+            return Err(say!("The hotspot could not start (Windows status {})", status.0));
         }
         STARTED.store(true, Relaxed);
     }

@@ -1,0 +1,1208 @@
+The file can't be saved: {}
+Fișierul nu poate fi salvat: {}
+
+That file is too large for a setup
+Fișierul este prea mare pentru o configurare
+
+That file isn't from Second Screen
+Fișierul nu este de la Second Screen
+
+That file needs a newer Second Screen. Update it first.
+Fișierul are nevoie de un Second Screen mai nou. Actualizează-l întâi.
+
+There is no page in that file
+În fișier nu este nicio pagină
+
+There is no room: {} pages is the most. Remove one first.
+Nu mai este loc: sunt permise cel mult {} pagini. Șterge întâi una.
+
+Open a device as a display first. Then you can show here where it stands.
+Deschide întâi un dispozitiv ca ecran. Apoi poți arăta aici unde stă.
+
+It goes to a screen only where that one stands, and moves equally fast on all of them.
+Ajunge pe un ecran doar acolo unde stă acesta și se mișcă la fel de repede pe toate.
+
+The mouse follows your desk
+Mouse-ul urmează biroul tău
+
+First give the size of each screen below.
+Întâi dă mai jos mărimea fiecărui ecran.
+
+Off for now: a screen stands where the mouse can't reach it. Move it beside, above or below another one.
+Oprit deocamdată: un ecran stă unde mouse-ul nu poate ajunge. Mută-l lângă, deasupra sau sub alt ecran.
+
+Games that hold the mouse, and programs running as administrator, keep Windows' own rules.
+Jocurile care țin mouse-ul și programele pornite ca administrator păstrează regulile Windows.
+
+Drag each screen to where it stands, or click it and use the arrow keys.
+Trage fiecare ecran acolo unde stă sau dă clic pe el și folosește săgețile.
+
+Real sizes
+Mărimi reale
+
+From corner to corner, without the frame.
+Din colț în colț, fără ramă.
+
+{} inch
+{} inchi
+
+Move {}
+Mută {}
+
+Text size
+Mărimea textului
+
+Matches
+Se potrivește
+
+{}: {}% now, {}% recommended
+{}: acum {}%, recomandat {}%
+
+Try {}%
+Încearcă {}%
+
+Recommended: text about as big as on {}.
+Recomandat: text cam la fel de mare ca pe {}.
+
+Windows didn't take the new size. Choose {}% under Scale in its display settings.
+Windows nu a acceptat mărimea nouă. Alege {}% la Scalare în setările lui de ecran.
+
+Open display settings
+Deschide setările de ecran
+
+Close
+Închide
+
+Is {}% OK?
+{}% este bine?
+
+It goes back to {}% in {} seconds.
+Revine la {}% în {} secunde.
+
+Keep it
+Păstrează
+
+Go back
+Înapoi la cea veche
+
+That's right
+Este corect
+
+Size of {}
+Mărimea pentru {}
+
+Is this its size?
+Aceasta este mărimea lui?
+
+The Client ID is a long number. Copy it from the OAuth2 page.
+Client ID este un număr lung. Copiază-l din pagina OAuth2.
+
+Discord gave no permission
+Discord nu a dat permisiunea
+
+Discord didn't say whether you're muted
+Discord nu a spus dacă ai microfonul oprit
+
+Discord's website: {}
+Site-ul Discord: {}
+
+This Client Secret doesn't belong to this Client ID. Copy both from the same OAuth2 page.
+Acest Client Secret nu aparține de acest Client ID. Copiază-le pe amândouă din aceeași pagină OAuth2.
+
+Discord refused: {}. {} The redirect must be exactly {}, and saved.
+Discord a refuzat: {}. {} Adresa de redirect trebuie să fie exact {} și salvată.
+
+Open Discord first, then try again.
+Deschide întâi Discord, apoi încearcă din nou.
+
+Discord sent something unknown
+Discord a trimis ceva necunoscut
+
+closed the connection
+a închis conexiunea
+
+This PC's screen
+Ecranul acestui PC
+
+Minutes
+Minute
+
+Button
+Buton
+
+Pages
+Pagini
+
+Add a page
+Adaugă o pagină
+
+Page {}
+Pagina {}
+
+{} pages is the most that fit.
+Încap cel mult {} pagini.
+
+Change the page with
+Schimbă pagina cu
+
+Page buttons
+Butoane de pagină
+
+Swiping
+Glisare
+
+Both
+Amândouă
+
+The grid of a page is for the full-screen controls. Beside a monitor, the buttons are in one row or two columns.
+Grila unei pagini este pentru comenzile pe tot ecranul. Lângă un monitor, butoanele stau pe un rând sau pe două coloane.
+
+Off: all devices show the same pages.
+Oprit: toate dispozitivele arată aceleași pagini.
+
+Each device has its own pages
+Fiecare dispozitiv are paginile lui
+
+Page
+Pagina
+
+Remove the page {}
+Șterge pagina {}
+
+Save the page {} in a file, for a friend
+Salvează pagina {} într-un fișier, pentru un prieten
+
+Grid
+Grilă
+
+Buttons {}
+Butoane {}
+
+Shows while {} is in front
+Apare cât timp {} este în față
+
+Don't follow {}
+Nu mai urma {}
+
+No name
+Fără nume
+
+Remove {}
+Șterge {}
+
+Change {}
+Schimbă {}
+
+Show with a program
+Arată odată cu un program
+
+Move {}: drag it, or use the up and down keys
+Mută {}: trage-l sau folosește tastele sus și jos
+
+Name
+Nume
+
+Color
+Culoare
+
+Icon
+Pictogramă
+
+Automatic
+Automat
+
+Symbol
+Simbol
+
+My picture
+Poza mea
+
+The app's own icon, or a symbol for what the button does.
+Pictograma aplicației sau un simbol pentru ce face butonul.
+
+The app keeps a small copy. Click My picture to choose another.
+Aplicația păstrează o copie mică. Apasă Poza mea ca să alegi alta.
+
+When you tap it
+Când îl atingi
+
+Timer
+Cronometru
+
+Wait
+Așteaptă
+
+Seconds to wait
+Secunde de așteptat
+
+Remove step {}
+Șterge pasul {}
+
+Move step {} up
+Mută pasul {} mai sus
+
+Nothing yet. Add what it should do.
+Încă nimic. Adaugă ce trebuie să facă.
+
+Asks for a second tap, because it can disconnect a device that uses this PC's hotspot.
+Cere a doua atingere, pentru că poate deconecta un dispozitiv care folosește hotspotul acestui PC.
+
+Steps run one after another. After an app, add a wait before a shortcut for it.
+Pașii se fac unul după altul. După o aplicație, adaugă o așteptare înainte de o scurtătură pentru ea.
+
+{} steps is the most.
+Sunt permiși cel mult {} pași.
+
+Open an app
+Deschide o aplicație
+
+Open {}
+Deschide {}
+
+App
+Aplicație
+
+Shortcut
+Scurtătură
+
+Website or file
+Site sau fișier
+
+Switch
+Comutator
+
+Show this page while a program is in front:
+Arată această pagină cât timp un program este în față:
+
+These are open now. When you leave the program, the page from before comes back.
+Acestea sunt deschise acum. Când ieși din program, revine pagina de dinainte.
+
+Choose a file
+Alege un fișier
+
+Cancel
+Anulează
+
+Find
+Caută
+
+Name of the app
+Numele aplicației
+
+Not found. For a program that isn't in the Start menu, use Website or file.
+Nu s-a găsit. Pentru un program care nu este în meniul Start, folosește Site sau fișier.
+
+Done
+Gata
+
+Press the keys now. Esc stops.
+Apasă tastele acum. Esc oprește.
+
+Record
+Înregistrează
+
+Key
+Tastă
+
+Goes to the window you're using on the PC, unless that one runs as administrator.
+Ajunge la fereastra pe care o folosești pe PC, dacă aceea nu este pornită ca administrator.
+
+Add
+Adaugă
+
+Address
+Adresă
+
+example.com or C:\folder\file
+example.com sau C:\dosar\fișier
+
+Sound here plays the PC's sound on the device you tap, while it is open as a display. Away off means Home. Microphone mutes it for every program. Window here sends the window you're using to the device, and back with a second tap. Next speaker changes where the PC's own sound plays. A switch is blue while it's on, a muted microphone red.
+Sunet aici redă sunetul PC-ului pe dispozitivul pe care îl atingi, cât timp este deschis ca ecran. Plecat oprit înseamnă Acasă. Microfon îl oprește pentru toate programele. Fereastra aici trimite fereastra pe care o folosești pe dispozitiv, iar la a doua atingere înapoi. Difuzorul următor schimbă unde se aude sunetul PC-ului. Un comutator este albastru cât timp este pornit, iar microfonul oprit este roșu.
+
+Scenes
+Scene
+
+Open OBS to see its scenes here.
+Deschide OBS ca să vezi aici scenele lui.
+
+Red while recording or streaming, blue for the scene that shows. Stream needs a second tap to start and to stop.
+Roșu cât timp înregistrează sau transmite, albastru pentru scena care se vede. Transmisiunea cere a doua atingere la pornire și la oprire.
+
+{} min
+{} min
+
+Counts down on the button, then rings where the PC's sound plays. Tap twice to stop it early.
+Numără înapoi pe buton, apoi sună unde se aude sunetul PC-ului. Atinge de două ori ca să-l oprești mai devreme.
+
+Not installed yet
+Încă neinstalat
+
+The engine refused
+Motorul a refuzat
+
+The hotspot could not start: {}
+Hotspotul nu a putut porni: {}
+
+The hotspot needs this PC to be online first
+Pentru hotspot, acest PC trebuie să aibă întâi internet
+
+The hotspot could not start (Windows status {})
+Hotspotul nu a putut porni (starea Windows {})
+
+Could not download {}: {}
+Nu s-a putut descărca {}: {}
+
+Download stopped: {}
+Descărcarea s-a oprit: {}
+
+{} is not the expected file; nothing was run
+{} nu este fișierul așteptat; nu s-a pornit nimic
+
+The installation did not finish
+Instalarea nu s-a terminat
+
+The engine's setup failed ({})
+Instalarea motorului a eșuat ({})
+
+Could not set the engine's password
+Parola motorului nu a putut fi setată
+
+Could not unpack VB-CABLE
+VB-CABLE nu a putut fi despachetat
+
+The engine did not start
+Motorul nu a pornit
+
+Could not set who may start the engine
+Nu s-a putut seta cine poate porni motorul
+
+No window is in front
+Nicio fereastră nu este în față
+
+The device is no display now
+Dispozitivul nu este un ecran acum
+
+The window is on no screen
+Fereastra nu este pe niciun ecran
+
+The window can't be read
+Fereastra nu poate fi citită
+
+No other screen
+Nu există alt ecran
+
+Stream
+Transmite
+
+Pause recording
+Pauză la înregistrare
+
+OBS scene {}
+Scena OBS {}
+
+No OBS
+Fără OBS
+
+Not recording
+Nu înregistrează
+
+No such scene
+Scenă inexistentă
+
+OBS isn't connected
+OBS nu este conectat
+
+OBS's settings weren't found. Install or update OBS, open it once and try again.
+Setările OBS nu s-au găsit. Instalează sau actualizează OBS, deschide-l o dată și încearcă din nou.
+
+OBS's settings can't be read
+Setările OBS nu pot fi citite
+
+OBS doesn't let programs in yet. In OBS, open Tools, WebSocket Server Settings, turn on Enable WebSocket server and click OK.
+OBS încă nu lasă programele să se conecteze. În OBS, deschide Tools, WebSocket Server Settings, pornește Enable WebSocket server și apasă OK.
+
+OBS doesn't answer. Open it first, then try again.
+OBS nu răspunde. Deschide-l întâi, apoi încearcă din nou.
+
+Something other than OBS answered
+A răspuns altceva decât OBS
+
+OBS closed
+OBS s-a închis
+
+OBS sent too much
+OBS a trimis prea mult
+
+OBS didn't accept its own password. Restart OBS and try again.
+OBS nu și-a acceptat propria parolă. Repornește OBS și încearcă din nou.
+
+OBS closed the connection
+OBS a închis conexiunea
+
+Gray
+Gri
+
+Red
+Roșu
+
+Orange
+Portocaliu
+
+Yellow
+Galben
+
+Green
+Verde
+
+Teal
+Turcoaz
+
+Purple
+Mov
+
+Pink
+Roz
+
+Home
+Acasă
+
+Study
+Studiu
+
+Book
+Carte
+
+Document
+Document
+
+Folder
+Dosar
+
+Calendar
+Calendar
+
+Calculator
+Calculator de buzunar
+
+Code
+Cod
+
+Command line
+Linie de comandă
+
+Keyboard
+Tastatură
+
+Globe
+Glob
+
+Mail
+E-mail
+
+Message
+Mesaj
+
+People
+Persoane
+
+Phone
+Telefon
+
+Microphone
+Microfon
+
+Headphones
+Căști
+
+Volume
+Volum
+
+Mute
+Fără sunet
+
+Music
+Muzică
+
+Play
+Redare
+
+Pause
+Pauză
+
+Video
+Video
+
+Camera
+Cameră
+
+Game
+Joc
+
+Star
+Stea
+
+Lightning
+Fulger
+
+Light bulb
+Bec
+
+Sun
+Soare
+
+Moon
+Lună
+
+Palette
+Paletă
+
+Shop
+Magazin
+
+Search
+Căutare
+
+Save
+Salvează
+
+Copy
+Copiază
+
+Settings
+Setări
+
+Lock
+Lacăt
+
+Power
+Pornire
+
+Wi-Fi
+Wi-Fi
+
+Airplane
+Avion
+
+Press {}
+Apasă {}
+
+Wait {} s
+Așteaptă {} s
+
+Timer {} min
+Cronometru {} min
+
+Programs
+Programe
+
+Pictures
+Imagini
+
+Second Screen setup
+Configurare Second Screen
+
+That picture can't be used: {}
+Poza nu poate fi folosită: {}
+
+Away
+Plecat
+
+A sound test is running
+Un test de sunet este în curs
+
+Processor
+Procesor
+
+Graphics
+Placă video
+
+Memory
+Memorie
+
+{} of {} GB
+{} din {} GB
+
+Network
+Rețea
+
+Battery
+Baterie
+
+Plugged in
+La priză
+
+On battery
+Pe baterie
+
+Tap again
+Atinge din nou
+
+Nothing playing
+Nu se redă nimic
+
+Add buttons in Second Screen on the PC
+Adaugă butoane în Second Screen pe PC
+
+Muted
+Oprit
+
+Sound here
+Sunet aici
+
+Hotspot
+Hotspot
+
+Window here
+Fereastra aici
+
+Laptop screen
+Ecranul laptopului
+
+Next speaker
+Difuzorul următor
+
+No display
+Fără ecran
+
+Not on yet
+Încă nepornit
+
+Only screen
+Singurul ecran
+
+Not there
+Nu există
+
+No speaker
+Fără difuzor
+
+No mic
+Fără microfon
+
+Windows didn't change the screen
+Windows nu a schimbat ecranul
+
+Windows permission was not given
+Permisiunea Windows nu a fost dată
+
+Time's up
+Timpul a expirat
+
+{} s
+{} s
+
+Open
+Deschide
+
+Quit
+Ieșire
+
+Mute the microphone
+Oprește microfonul
+
+For every program at once.
+Pentru toate programele deodată.
+
+Discord mute and deafen
+Microfon și sunet în Discord
+
+Shown while Discord is open.
+Apar cât timp Discord este deschis.
+
+TeamSpeak mute and deafen
+Microfon și sunet în TeamSpeak
+
+Shown while TeamSpeak 3 is open. Works while you're on a server.
+Apar cât timp TeamSpeak 3 este deschis. Merg cât timp ești pe un server.
+
+Lock this PC
+Blochează acest PC
+
+iPad or iPhone
+iPad sau iPhone
+
+Finish the setup
+Termină configurarea
+
+Screen streaming (Rubylight)
+Transmiterea ecranului (Rubylight)
+
+Sound cable (VB-CABLE)
+Cablul de sunet (VB-CABLE)
+
+Installed
+Instalat
+
+Missing
+Lipsește
+
+Installing. Windows may ask for permission, and the screen may flicker.
+Se instalează. Windows poate cere permisiunea, iar ecranul poate pâlpâi.
+
+Install what's missing
+Instalează ce lipsește
+
+If VB-CABLE was just installed, restart Windows.
+Dacă VB-CABLE tocmai a fost instalat, repornește Windows.
+
+Downloading the new version…
+Se descarcă versiunea nouă…
+
+Version {} is ready
+Versiunea {} este gata
+
+Restarts the app. Screens disconnect for a moment.
+Repornește aplicația. Ecranele se deconectează pentru o clipă.
+
+Update to {}
+Actualizează la {}
+
+Sound plays on
+Sunetul se aude pe
+
+This PC
+Acest PC
+
+Plays on this PC until that device is open as a display.
+Se aude pe acest PC până când dispozitivul este deschis ca ecran.
+
+Small
+Mic
+
+Medium
+Mediu
+
+Large
+Mare
+
+Size
+Mărime
+
+Custom
+Personalizat
+
+% of the screen
+% din ecran
+
+Place
+Loc
+
+Bottom
+Jos
+
+Top
+Sus
+
+Left
+Stânga
+
+Right
+Dreapta
+
+Hide by itself
+Se ascunde singură
+
+Like the Windows taskbar. Tap that edge to bring it back.
+Ca bara de activități Windows. Atinge marginea ca să o aduci înapoi.
+
+Used the next time the device opens Display + Controls.
+Se aplică data viitoare când dispozitivul deschide Display + Controls.
+
+Still robotic at 5 Mbps on {}
+Încă robotic la 5 Mbps pe {}
+
+Lower the bitrate on the device itself:
+Micșorează rata de biți chiar pe dispozitiv:
+
+1. Close the screen in Moonlight and open its Settings (the gear).
+1. Închide ecranul în Moonlight și deschide setările lui (rotița).
+
+2. Set "Bitrate" to 5 Mbps or lower. 60 FPS instead of 120 also helps.
+2. Pune „Bitrate” la 5 Mbps sau mai puțin. Ajută și 60 FPS în loc de 120.
+
+3. Open the screen again and repeat the test, closer to this PC.
+3. Deschide ecranul din nou și repetă testul, mai aproape de acest PC.
+
+slow: the Wi-Fi is the likely cause
+încet: cauza probabilă este Wi-Fi-ul
+
+Wi-Fi delay now: {} ms ({}).
+Întârzierea Wi-Fi acum: {} ms ({}).
+
+Sound test on {}
+Test de sunet pe {}
+
+A melody plays there now at {} Mbps. Listen for a few seconds: how does it sound?
+Acolo se aude acum o melodie la {} Mbps. Ascultă câteva secunde: cum se aude?
+
+Sharp
+Clar
+
+Robotic
+Robotic
+
+Your screens
+Ecranele tale
+
+Add a device
+Adaugă un dispozitiv
+
+No devices yet
+Încă niciun dispozitiv
+
+Turn an iPad, a phone or another tablet into a screen for this PC.
+Fă dintr-un iPad, un telefon sau altă tabletă un ecran pentru acest PC.
+
+Add your first device
+Adaugă primul dispozitiv
+
+Your desk
+Biroul tău
+
+On: the mouse goes to each screen where it really stands.
+Pornit: mouse-ul ajunge pe fiecare ecran acolo unde stă de fapt.
+
+Off: the mouse goes by Windows' own picture.
+Oprit: mouse-ul urmează imaginea din Windows.
+
+Off. Choose programs that go back to a device when it connects.
+Oprit. Alege programe care revin pe un dispozitiv când se conectează.
+
+On for 1 program.
+Pornit pentru 1 program.
+
+On for {} programs.
+Pornit pentru {} programe.
+
+Programs return
+Programele revin
+
+Connected
+Conectat
+
+Not connected
+Neconectat
+
+Open Moonlight to connect
+Deschide Moonlight ca să te conectezi
+
+Controls only
+Doar comenzi
+
+Taps
+Atingeri
+
+Disconnect
+Deconectează
+
+Settings and Remove
+Setări și ștergere
+
+Settings for {}
+Setări pentru {}
+
+Back
+Înapoi
+
+Screen
+Ecran
+
+{} Mbps now, limit {}
+{} Mbps acum, limita {}
+
+Taps work on its display
+Atingerile merg pe ecranul lui
+
+Like a finger on a touchscreen. The controls work either way.
+Ca degetul pe un ecran tactil. Comenzile merg oricum.
+
+Sound quality
+Calitatea sunetului
+
+Does its sound seem robotic?
+Sunetul lui pare robotic?
+
+Test sound
+Testează sunetul
+
+Open it as a display to test its sound.
+Deschide-l ca ecran ca să-i testezi sunetul.
+
+Sharp up to {} Mbps
+Clar până la {} Mbps
+
+Moonlight's own setting counts again the next time this device connects.
+Data viitoare când se conectează dispozitivul, contează din nou setarea din Moonlight.
+
+Remove this limit
+Șterge această limită
+
+Controls in Display + Controls
+Comenzile din Display + Controls
+
+Really remove?
+Sigur îl ștergi?
+
+Remove this device
+Șterge acest dispozitiv
+
+A device wants to connect
+Un dispozitiv vrea să se conecteze
+
+From {}. Type the PIN it shows.
+De la {}. Scrie codul PIN pe care îl arată.
+
+Allow
+Permite
+
+1. Get Moonlight
+1. Ia Moonlight
+
+Point the device's camera at this code to get Moonlight, the free app that shows the screen.
+Îndreaptă camera dispozitivului spre acest cod ca să iei Moonlight, aplicația gratuită care arată ecranul.
+
+Code for Moonlight on {}: {}
+Cod pentru Moonlight pe {}: {}
+
+Or search for Moonlight Game Streaming in the App Store or Google Play.
+Sau caută Moonlight Game Streaming în App Store sau Google Play.
+
+2. Join the same network
+2. Intră în aceeași rețea
+
+Put the device on the same Wi-Fi as this PC, or on this PC's hotspot.
+Conectează dispozitivul la același Wi-Fi ca acest PC sau la hotspotul acestui PC.
+
+3. Add this PC in Moonlight
+3. Adaugă acest PC în Moonlight
+
+Use one of these addresses:
+Folosește una dintre aceste adrese:
+
+on this PC's hotspot
+pe hotspotul acestui PC
+
+4. Type the PIN here
+4. Scrie codul PIN aici
+
+Moonlight shows a PIN, and this window asks for it.
+Moonlight arată un cod PIN, iar această fereastră îl cere.
+
+Then open "Second Display", "Controls" or "Display + Controls" in Moonlight.
+Apoi deschide „Second Display”, „Controls” sau „Display + Controls” în Moonlight.
+
+Volume sliders
+Glisoare de volum
+
+Programs with sound that is open now, and the ones you turned off. This PC always has its slider.
+Programele cu sunet deschise acum și cele oprite de tine. Acest PC are mereu glisorul lui.
+
+When a device connects as a display, the windows of these programs go back to where they were on it. When it leaves, they return to this PC's screens.
+Când un dispozitiv se conectează ca ecran, ferestrele acestor programe revin unde erau pe el. Când pleacă, se întorc pe ecranele acestui PC.
+
+These are open now or turned on. To set a place, move the window there once and leave it for a few seconds. Programs running as administrator can't be moved.
+Acestea sunt deschise acum sau pornite. Ca să alegi un loc, mută fereastra acolo o dată și las-o câteva secunde. Programele pornite ca administrator nu pot fi mutate.
+
+Speakers
+Difuzoare
+
+The Next speaker button goes through these. Add it to one of your pages, under Switch.
+Butonul Difuzorul următor trece prin acestea. Adaugă-l pe una dintre pagini, la Comutator.
+
+The controls
+Comenzile
+
+Your own buttons for apps, shortcuts, websites and more.
+Butoanele tale pentru aplicații, scurtături, site-uri și altele.
+
+Choose which programs have one.
+Alege ce programe au unul.
+
+Choose which ones the Next speaker button goes through.
+Alege prin care trece butonul Difuzorul următor.
+
+Connected: its buttons are in Pages.
+Conectat: butoanele lui sunt în Pagini.
+
+Record, stream and change scenes with buttons.
+Înregistrează, transmite și schimbă scenele cu butoane.
+
+PC status page
+Pagina cu starea PC-ului
+
+Processor, graphics, memory, network and battery, measured only while the page shows.
+Procesor, placă video, memorie, rețea și baterie, măsurate doar cât timp pagina se vede.
+
+Extra buttons in the controls
+Butoane în plus la comenzi
+
+Connected: the buttons show when you're muted.
+Conectat: butoanele arată când ai microfonul oprit.
+
+Needs a short setup in Discord, once.
+Are nevoie o dată de o scurtă configurare în Discord.
+
+Set up Discord
+Configurează Discord
+
+Discord buttons
+Butoanele Discord
+
+Make them work
+Fă-le să meargă
+
+In Discord, open Settings, Keybinds, and click Add a Keybind.
+În Discord, deschide Settings, Keybinds și apasă Add a Keybind.
+
+1. Choose "Toggle Mute", click Record Keybind, then tap the Discord microphone on your device.
+1. Alege „Toggle Mute”, apasă Record Keybind, apoi atinge microfonul Discord pe dispozitiv.
+
+2. Do the same with "Toggle Deafen" and the headphones.
+2. Fă la fel cu „Toggle Deafen” și căștile.
+
+Show when you're muted
+Arată când ai microfonul oprit
+
+Discord tells this only to an application of your own. It's free.
+Discord spune asta doar unei aplicații făcute de tine. Este gratuit.
+
+1. On Discord's website, click New Application. Any name will do.
+1. Pe site-ul Discord, apasă New Application. Merge orice nume.
+
+Open website
+Deschide site-ul
+
+2. On its OAuth2 page, add the redirect {} and save.
+2. În pagina OAuth2, adaugă adresa de redirect {} și salvează.
+
+3. Copy the Client ID and the Client Secret from that page. The secret is saved only on this PC.
+3. Copiază Client ID și Client Secret din acea pagină. Secretul se salvează doar pe acest PC.
+
+Now click Authorize in Discord.
+Acum apasă Authorize în Discord.
+
+Connect
+Conectează
+
+Add the buttons in Pages, under OBS. They work while OBS is open.
+Adaugă butoanele în Pagini, la OBS. Merg cât timp OBS este deschis.
+
+1. In OBS, open Tools, then WebSocket Server Settings.
+1. În OBS, deschide Tools, apoi WebSocket Server Settings.
+
+2. Turn on Enable WebSocket server and click OK.
+2. Pornește Enable WebSocket server și apasă OK.
+
+3. Click Connect here.
+3. Apasă Conectează aici.
+
+Connect reads the port and the password from OBS's settings on this PC. The password isn't copied, and never leaves this PC.
+Conectează citește portul și parola din setările OBS de pe acest PC. Parola nu este copiată și nu pleacă niciodată de pe acest PC.
+
+Your setup
+Configurarea ta
+
+Pages, buttons and settings in one file
+Pagini, butoane și setări într-un singur fișier
+
+Open a file
+Deschide un fișier
+
+For another PC, or as a copy. A page from a friend opens here too. Discord's secret and your devices' pairing are never in the file.
+Pentru alt PC sau ca o copie. Aici se deschide și o pagină de la un prieten. Secretul Discord și asocierea dispozitivelor nu sunt niciodată în fișier.
+
+Saved: {}
+Salvat: {}
+
+Open this setup?
+Deschizi această configurare?
+
+Add this page?
+Adaugi această pagină?
+
+Its buttons can start programs on this PC. Only continue if you trust who made the file, and look at what they do:
+Butoanele ei pot porni programe pe acest PC. Continuă doar dacă ai încredere în cine a făcut fișierul și uită-te ce fac:
+
+Shows with {}
+Apare odată cu {}
+
+This replaces your pages, buttons and settings. Save your own setup first if you want to go back.
+Aceasta îți înlocuiește paginile, butoanele și setările. Salvează întâi configurarea ta, dacă vrei să poți reveni.
+
+The page goes to {}. To choose another device, open Pages first.
+Pagina ajunge pe {}. Ca să alegi alt dispozitiv, deschide întâi Pagini.
+
+Replace my setup
+Înlocuiește configurarea mea
+
+Add the page
+Adaugă pagina
+
+Each place remembers the hotspot, where the sound plays and how the controls look.
+Fiecare loc ține minte hotspotul, unde se aude sunetul și cum arată comenzile.
+
+Start with Windows
+Pornește odată cu Windows
+
+On
+Pornit
+
+Not on yet. This PC must be online.
+Încă nepornit. Acest PC trebuie să aibă internet.
+
+Off
+Oprit
+
+Laptop hotspot
+Hotspotul laptopului
+
+Language
+Limbă
+
+Like Windows
+Ca Windows
+
+After a tap, go back to the window I was using
+După o atingere, revino la fereastra pe care o foloseam
+
+Change
+Schimbă
+
+Change: {}
+Schimbă: {}
+
+Starting…
+Pornește…
+
+Version {}
+Versiunea {}
+
+Stops all screens. Closing the window keeps them running.
+Oprește toate ecranele. Dacă închizi fereastra, ele merg mai departe.
+
+Closing this window keeps the screens running. Quit stops them.
+Dacă închizi această fereastră, ecranele merg mai departe. Ieșire le oprește.
+
+Could not replace {}: {}. Move the app to a folder of your own, such as Documents, and try again.
+{} nu a putut fi înlocuit: {}. Mută aplicația într-un dosar al tău, de exemplu Documente, și încearcă din nou.
+
+normal
+normal
+
+minutes
+minute
+
+seconds
+secunde
+
+across
+pe orizontală
+
+down
+pe verticală
+
+size?
+mărime?
+
+inch
+inchi

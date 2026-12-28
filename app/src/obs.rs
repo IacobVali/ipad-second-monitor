@@ -1,4 +1,6 @@
 //! Records, streams and changes scenes in OBS, over the connection it offers to programs on the same PC.
+use crate::words::{said, t};
+use crate::say;
 use crate::{engine::Result, system};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -27,7 +29,7 @@ pub enum Obs {
 
 /// Each with the word it is saved as and its name; scenes have their own.
 pub const ALL: [(Obs, &str, &str); 3] =
-    [(Obs::Record, "record", "Record"), (Obs::Stream, "stream", "Stream"), (Obs::Pause, "pause", "Pause recording")];
+    [(Obs::Record, "record", said("Record")), (Obs::Stream, "stream", said("Stream")), (Obs::Pause, "pause", said("Pause recording"))];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
@@ -41,19 +43,19 @@ pub struct State {
 impl Obs {
     pub fn about(&self) -> String {
         match self {
-            Self::Scene(name) => format!("OBS scene {name}"),
-            _ => ALL.iter().find(|(o, ..)| o == self).map_or(String::new(), |(.., name)| format!("OBS {}", name.to_lowercase())),
+            Self::Scene(name) => say!("OBS scene {}", name),
+            _ => ALL.iter().find(|(o, ..)| o == self).map_or(String::new(), |(.., name)| format!("OBS: {}", t(name))),
         }
     }
 
     /// Whether it is on, and why it can't be used.
     pub fn of(&self, state: Option<&State>) -> (bool, Option<&'static str>) {
-        let Some(state) = state else { return (false, Some("No OBS")) };
+        let Some(state) = state else { return (false, Some(said("No OBS"))) };
         match self {
             Self::Record => (state.record, None),
             Self::Stream => (state.stream, None),
-            Self::Pause => (state.paused, if state.record { None } else { Some("Not recording") }),
-            Self::Scene(name) if !state.scenes.contains(name) => (false, Some("No such scene")),
+            Self::Pause => (state.paused, if state.record { None } else { Some(said("Not recording")) }),
+            Self::Scene(name) if !state.scenes.contains(name) => (false, Some(said("No such scene"))),
             Self::Scene(name) => (state.scene == *name, None),
         }
     }
@@ -125,7 +127,7 @@ fn follow() -> Result<()> {
 /// Does what a button is for.
 pub fn press(what: &Obs) -> Result<()> {
     if !connected() {
-        return Err("OBS isn't connected".into());
+        return Err(t("OBS isn't connected").into());
     }
     let (request, data) = match what {
         Obs::Record => ("ToggleRecord", json!({})),
@@ -141,14 +143,14 @@ pub fn press(what: &Obs) -> Result<()> {
 fn access() -> Result<(u16, String)> {
     let folder = std::env::var("APPDATA").map_err(|e| e.to_string())?;
     let text = std::fs::read_to_string(format!(r"{folder}\obs-studio\plugin_config\obs-websocket\config.json"))
-        .map_err(|_| "OBS's settings weren't found. Install or update OBS, open it once and try again.")?;
+        .map_err(|_| t("OBS's settings weren't found. Install or update OBS, open it once and try again."))?;
     read(&text)
 }
 
 fn read(text: &str) -> Result<(u16, String)> {
-    let all: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "OBS's settings can't be read")?;
+    let all: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| t("OBS's settings can't be read"))?;
     if all["server_enabled"] != true {
-        return Err("OBS doesn't let programs in yet. In OBS, open Tools, WebSocket Server Settings, turn on Enable WebSocket server and click OK.".into());
+        return Err(t("OBS doesn't let programs in yet. In OBS, open Tools, WebSocket Server Settings, turn on Enable WebSocket server and click OK.").into());
     }
     let port = all["server_port"].as_u64().and_then(|p| p.try_into().ok()).unwrap_or(4455);
     Ok((port, all["server_password"].as_str().unwrap_or_default().into()))
@@ -175,7 +177,7 @@ impl Socket {
 
     fn to(port: u16, password: &str, news: u32) -> Result<Self> {
         let stream = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), Duration::from_secs(3))
-            .map_err(|_| "OBS doesn't answer. Open it first, then try again.")?;
+            .map_err(|_| t("OBS doesn't answer. Open it first, then try again."))?;
         let limit = Some(Duration::from_secs(5));
         stream.set_read_timeout(limit).and(stream.set_write_timeout(limit)).map_err(text)?;
         let mut new = Self { stream, news: false };
@@ -193,11 +195,11 @@ impl Socket {
             new.stream.read_exact(&mut byte).map_err(text)?;
             head.push(byte[0]);
             if head.len() > 8192 {
-                return Err("Something other than OBS answered".into());
+                return Err(t("Something other than OBS answered").into());
             }
         }
         if !head.starts_with(b"HTTP/1.1 101") {
-            return Err("Something other than OBS answered".into());
+            return Err(t("Something other than OBS answered").into());
         }
         let hello = new.next()?;
         let mut me = json!({"rpcVersion": 1, "eventSubscriptions": news});
@@ -241,7 +243,7 @@ impl Socket {
         let there = self.stream.peek(&mut [0]);
         self.stream.set_read_timeout(Some(Duration::from_secs(5))).map_err(text)?;
         match there {
-            Ok(0) => Err("OBS closed".into()),
+            Ok(0) => Err(t("OBS closed").into()),
             Ok(_) => Ok(true),
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => Ok(false),
             Err(e) => Err(text(e)),
@@ -267,7 +269,7 @@ impl Socket {
                 n => n.into(),
             };
             if length + whole.len() as u64 > 4 << 20 {
-                return Err("OBS sent too much".into());
+                return Err(t("OBS sent too much").into());
             }
             let mut data = vec![0; length as usize];
             self.stream.read_exact(&mut data).map_err(text)?;
@@ -275,7 +277,7 @@ impl Socket {
                 0 | 1 => whole.extend(data),
                 8 => {
                     let code = data.first_chunk().map_or(0, |c| u16::from_be_bytes(*c));
-                    return Err(if code == 4009 { "OBS didn't accept its own password. Restart OBS and try again." } else { "OBS closed the connection" }.into());
+                    return Err(if code == 4009 { t("OBS didn't accept its own password. Restart OBS and try again.") } else { t("OBS closed the connection") }.into());
                 }
                 9 => {
                     self.send(10, &data)?;

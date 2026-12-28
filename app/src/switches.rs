@@ -1,4 +1,5 @@
 //! What a button on a device can change in this app itself.
+use crate::words::{self, said, t};
 use crate::{audio, display, engine::{Engine, LAPTOP, Result}, hotspot, mic, moves, obs, pages::{Button, Does}, place, status, soundtest, system, timer};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,10 +21,10 @@ pub enum Switch {
 
 /// Each with the word it is saved as and its name.
 pub const ALL: [(Switch, &str, &str); 7] = [
-    (Switch::Sound, "sound", "Sound here"), (Switch::Place, "place", "Away"), (Switch::Hotspot, "hotspot", "Hotspot"),
-    (Switch::Microphone, "microphone", "Microphone"),
-    (Switch::Window, "window", "Window here"), (Switch::Laptop, "laptop", "Laptop screen"),
-    (Switch::Speaker, "speaker", "Next speaker"),
+    (Switch::Sound, "sound", said("Sound here")), (Switch::Place, "place", said("Away")), (Switch::Hotspot, "hotspot", said("Hotspot")),
+    (Switch::Microphone, "microphone", said("Microphone")),
+    (Switch::Window, "window", said("Window here")), (Switch::Laptop, "laptop", said("Laptop screen")),
+    (Switch::Speaker, "speaker", said("Next speaker")),
 ];
 
 /// How everything is set now.
@@ -40,6 +41,8 @@ pub struct Now {
     /// The name of the PC's speaker.
     pub speaker: String,
     pub timers: Vec<timer::Shown>,
+    /// The controls are drawn again in another one.
+    pub language: usize,
     /// While it runs and a button is about it.
     pub obs: Option<obs::State>,
     /// While a device shows the PC's status.
@@ -62,6 +65,7 @@ impl Now {
             laptop: if uses(Switch::Laptop) { display::laptop() } else { None },
             speaker: uses(Switch::Speaker).then(speaker).flatten().unwrap_or_default(),
             timers: timer::now(),
+            language: words::refresh(),
             ..Self::default()
         }
     }
@@ -79,19 +83,19 @@ impl Now {
     pub fn of(&self, switch: Switch, device: &str, display: bool) -> (bool, Option<&'static str>) {
         match switch {
             // The full-screen controls leave the sound on the PC.
-            Switch::Sound | Switch::Window if !display => (false, Some("No display")),
+            Switch::Sound | Switch::Window if !display => (false, Some(said("No display"))),
             Switch::Sound => (self.sound == device, None),
             Switch::Place => (self.away, None),
-            Switch::Hotspot if self.hotspot == (true, false) => (true, Some("Not on yet")),
+            Switch::Hotspot if self.hotspot == (true, false) => (true, Some(said("Not on yet"))),
             Switch::Hotspot => (self.hotspot.0, None),
             Switch::Window => (false, None),
             Switch::Laptop => match self.laptop {
-                Some((true, false)) => (true, Some("Only screen")),
+                Some((true, false)) => (true, Some(said("Only screen"))),
                 Some((on, _)) => (on, None),
-                None => (false, Some("Not there")),
+                None => (false, Some(said("Not there"))),
             },
-            Switch::Speaker => (false, if self.speaker.is_empty() { Some("No speaker") } else { None }),
-            Switch::Microphone => (self.mic == Some(true), if self.mic.is_none() { Some("No mic") } else { None }),
+            Switch::Speaker => (false, if self.speaker.is_empty() { Some(said("No speaker")) } else { None }),
+            Switch::Microphone => (self.mic == Some(true), if self.mic.is_none() { Some(said("No mic")) } else { None }),
         }
     }
 }
@@ -101,7 +105,7 @@ pub fn flip(switch: Switch, device: &str) -> Result<()> {
         Switch::Sound => {
             // The test has the sound for a moment and gives it back itself.
             if soundtest::busy() {
-                return Err("A sound test is running".into());
+                return Err(t("A sound test is running").into());
             }
             let there = system::setting("sound") == device;
             system::set_setting("sound", if there { LAPTOP } else { device });
@@ -115,7 +119,7 @@ pub fn flip(switch: Switch, device: &str) -> Result<()> {
             Ok(())
         }
         Switch::Window => moves::send(device),
-        Switch::Laptop => if display::flip_laptop() { Ok(()) } else { Err("Windows didn't change the screen".into()) },
+        Switch::Laptop => if display::flip_laptop() { Ok(()) } else { Err(t("Windows didn't change the screen").into()) },
         Switch::Speaker => audio::next_speaker().map_err(|e| e.message()),
         Switch::Microphone => mic::mute(mic::muted() == Some(false)).map_err(|e| e.message()),
     }

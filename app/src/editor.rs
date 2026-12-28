@@ -1,4 +1,6 @@
 //! Where the user sets up the controls' pages.
+use crate::words::t;
+use crate::say;
 use crate::{
     backup, front, look, obs::{self, Obs}, picture,
     engine::Device,
@@ -65,8 +67,8 @@ fn field(ui: &mut egui::Ui, name: &str, text: &mut String, hint: &str) {
 /// A timer's minutes, to drag or to type.
 fn length(ui: &mut egui::Ui, minutes: &mut u64) {
     let field = egui::DragValue::new(minutes).range(1..=timer::LONGEST).speed(0.2);
-    ui.add(field).widget_info(|| egui::WidgetInfo::labeled(Role::SpinButton, true, "Minutes"));
-    ui.label("minutes");
+    ui.add(field).widget_info(|| egui::WidgetInfo::labeled(Role::SpinButton, true, t("Minutes")));
+    ui.label(t("minutes"));
 }
 
 fn numbers(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, about: &str, most: usize, now: &mut usize) {
@@ -107,7 +109,7 @@ impl Editor {
     }
 
     pub fn title(&self) -> &'static str {
-        if self.open.is_some() { "Button" } else { "Pages" }
+        if self.open.is_some() { t("Button") } else { t("Pages") }
     }
 
     /// Leaves the open button. False when there is none.
@@ -142,12 +144,12 @@ impl Editor {
             look::card(ui, false, |ui| self.page(ui, &device, at, page));
         }
         if list.len() < MOST {
-            if look::main_button(ui, &format!("{}  Add a page", look::ADD)).clicked() {
-                let name = format!("Page {}", list.len() + 1);
+            if look::main_button(ui, &format!("{}  {}", look::ADD, t("Add a page"))).clicked() {
+                let name = say!("Page {}", list.len() + 1);
                 self.pages.edit(&device).push(Page { name, grid: GRID, programs: vec![], buttons: vec![] });
             }
         } else {
-            look::note(ui, format!("{MOST} pages is the most that fit."));
+            look::note(ui, say!("{} pages is the most that fit.", MOST));
         }
     }
 
@@ -199,16 +201,16 @@ impl Editor {
 
     fn choices(&mut self, ui: &mut egui::Ui, devices: &[Device]) {
         look::card(ui, false, |ui| {
-            ui.label("Change the page with");
+            ui.label(t("Change the page with"));
             let ways = [(true, false), (false, true), (true, true)];
             let on = ways.iter().position(|way| *way == (self.pages.tabs, self.pages.swipe));
-            if let Some(i) = look::choices(ui, &["Page buttons", "Swiping", "Both"].map(String::from), 3, on) {
+            if let Some(i) = look::choices(ui, &[t("Page buttons"), t("Swiping"), t("Both")].map(String::from), 3, on) {
                 (self.pages.tabs, self.pages.swipe) = ways[i];
             }
-            look::note(ui, "The grid of a page is for the full-screen controls. Beside a monitor, the buttons are in one row or two columns.");
+            look::note(ui, t("The grid of a page is for the full-screen controls. Beside a monitor, the buttons are in one row or two columns."));
             ui.add_space(6.0);
-            let about = "Off: all devices show the same pages.";
-            if look::switch(ui, &mut self.pages.own, "Each device has its own pages", about) {
+            let about = t("Off: all devices show the same pages.");
+            if look::switch(ui, &mut self.pages.own, t("Each device has its own pages"), about) {
                 self.adding = None;
             }
             if self.pages.own {
@@ -227,12 +229,12 @@ impl Editor {
     fn page(&mut self, ui: &mut egui::Ui, device: &str, at: usize, page: &Page) {
         let mut name = page.name.clone();
         let (remove, share) = look::row(ui, |ui| {
-            let label = ui.label("Page");
+            let label = ui.label(t("Page"));
             let field = egui::TextEdit::singleline(&mut name).char_limit(24).desired_width(200.0);
             ui.add(field.margin(egui::vec2(8.0, 6.0))).labelled_by(label.id);
         }, |ui| {
-            let remove = symbol(ui, true, look::DELETE, format!("Remove the page {}", page.name));
-            (remove, symbol(ui, true, look::SHARE, format!("Save the page {} in a file, for a friend", page.name)))
+            let remove = symbol(ui, true, look::DELETE, say!("Remove the page {}", page.name));
+            (remove, symbol(ui, true, look::SHARE, say!("Save the page {} in a file, for a friend", page.name)))
         });
         if share {
             self.share(ui.ctx(), at, page);
@@ -246,10 +248,10 @@ impl Editor {
             self.pages.edit(device)[at].name = name;
         }
         ui.horizontal(|ui| {
-            ui.label("Grid");
-            for (side, about) in ["across", "down"].into_iter().enumerate() {
+            ui.label(t("Grid"));
+            for (side, about) in [t("across"), t("down")].into_iter().enumerate() {
                 let mut count = page.grid[side];
-                numbers(ui, (at, side), &format!("Buttons {about}"), LARGEST[side], &mut count);
+                numbers(ui, (at, side), &say!("Buttons {}", about), LARGEST[side], &mut count);
                 ui.label(about);
                 if count != page.grid[side] {
                     self.pages.edit(device)[at].grid[side] = count;
@@ -257,8 +259,8 @@ impl Editor {
             }
         });
         for (i, program) in page.programs.iter().enumerate() {
-            let text = format!("Shows while {} is in front", program.trim_end_matches(".exe"));
-            if look::row(ui, |ui| look::note(ui, text), |ui| symbol(ui, true, look::DELETE, format!("Don't follow {program}"))) {
+            let text = say!("Shows while {} is in front", program.trim_end_matches(".exe"));
+            if look::row(ui, |ui| look::note(ui, text), |ui| symbol(ui, true, look::DELETE, say!("Don't follow {}", program))) {
                 self.pages.edit(device)[at].programs.remove(i);
                 return;
             }
@@ -270,11 +272,11 @@ impl Editor {
             let mut moved = None;
             let (edit, remove) = look::row(ui, |ui| {
                 moved = self.grip(ui, (at, i), page.buttons.len(), &button.name);
-                ui.label(if button.name.is_empty() { "No name" } else { &button.name });
+                ui.label(if button.name.is_empty() { t("No name") } else { &button.name });
                 ui.add(egui::Label::new(egui::RichText::new(about).size(12.0).color(look::palette(ui).quiet)).truncate());
             }, |ui| {
-                let remove = symbol(ui, true, look::DELETE, format!("Remove {}", button.name));
-                (symbol(ui, true, look::EDIT, format!("Change {}", button.name)), remove)
+                let remove = symbol(ui, true, look::DELETE, say!("Remove {}", button.name));
+                (symbol(ui, true, look::EDIT, say!("Change {}", button.name)), remove)
             });
             middles.push((top + ui.min_rect().bottom()) / 2.0);
             let buttons = &mut self.pages.edit(device)[at].buttons;
@@ -312,7 +314,7 @@ impl Editor {
             return;
         }
         self.adders(ui, (at, None));
-        if ui.button(format!("{}  Show with a program", look::ADD)).clicked() {
+        if ui.button(format!("{}  {}", look::ADD, t("Show with a program"))).clicked() {
             self.programs = front::open();
             self.adding = Some(((at, None), New::Program));
         }
@@ -322,7 +324,7 @@ impl Editor {
     fn grip(&mut self, ui: &mut egui::Ui, at: (usize, usize), count: usize, name: &str) -> Option<usize> {
         let color = if self.dragged == Some(at) { look::palette(ui).accent } else { look::palette(ui).quiet };
         let grip = egui::Button::new(egui::RichText::new(look::GRIP).color(color)).sense(egui::Sense::click_and_drag());
-        let about = format!("Move {name}: drag it, or use the up and down keys");
+        let about = say!("Move {}: drag it, or use the up and down keys", name);
         let grip = ui.add(grip).on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(&about);
         grip.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, &about));
         if grip.drag_started() {
@@ -350,63 +352,63 @@ impl Editor {
     fn button(&mut self, ui: &mut egui::Ui, (page, i): (usize, usize), mut button: Button) {
         let before = button.clone();
         look::card(ui, false, |ui| {
-            field(ui, "Name", &mut button.name, "");
+            field(ui, t("Name"), &mut button.name, "");
             ui.add_space(6.0);
-            ui.label("Color");
+            ui.label(t("Color"));
             ui.horizontal_wrapped(|ui| {
                 for (c, (name, color)) in COLORS.iter().enumerate() {
-                    if look::pick(ui, Some(*color), "", button.color == c, name) {
+                    if look::pick(ui, Some(*color), "", button.color == c, t(name)) {
                         button.color = c;
                     }
                 }
             });
             ui.add_space(6.0);
-            ui.label("Icon");
+            ui.label(t("Icon"));
             let on = match button.icon {
                 Icon::Own => 0,
                 Icon::Symbol(_) => 1,
                 Icon::Picture(_) => 2,
             };
-            match look::choices(ui, &["Automatic", "Symbol", "My picture"].map(String::from), 3, Some(on)) {
+            match look::choices(ui, &[t("Automatic"), t("Symbol"), t("My picture")].map(String::from), 3, Some(on)) {
                 Some(0) => button.icon = Icon::Own,
                 Some(1) if on != 1 => button.icon = Icon::Symbol(SYMBOLS[0].0),
                 Some(2) => self.choose(ui.ctx(), (page, Some(i))),
                 _ => {}
             }
             match button.icon {
-                Icon::Own => look::note(ui, "The app's own icon, or a symbol for what the button does."),
+                Icon::Own => look::note(ui, t("The app's own icon, or a symbol for what the button does.")),
                 Icon::Symbol(now) => _ = ui.horizontal_wrapped(|ui| {
                     for (symbol, name) in SYMBOLS {
-                        if look::pick(ui, None, &symbol.to_string(), now == symbol, name) {
+                        if look::pick(ui, None, &symbol.to_string(), now == symbol, t(name)) {
                             button.icon = Icon::Symbol(symbol);
                         }
                     }
                 }),
-                Icon::Picture(_) => look::note(ui, "The app keeps a small copy. Click My picture to choose another."),
+                Icon::Picture(_) => look::note(ui, t("The app keeps a small copy. Click My picture to choose another.")),
             }
         });
         look::card(ui, false, |ui| {
-            look::name(ui, "When you tap it");
+            look::name(ui, t("When you tap it"));
             let mut change = None;
             for (n, step) in button.steps.iter_mut().enumerate() {
                 let about = self.about(step);
                 let (up, remove) = look::row(ui, |ui| {
                     ui.label(format!("{}.", n + 1));
                     if let Does::Timer(minutes) = step {
-                        ui.label("Timer");
+                        ui.label(t("Timer"));
                         length(ui, minutes);
                     } else if let Does::Wait(seconds) = step {
                         let mut now = *seconds as usize;
-                        ui.label("Wait");
-                        numbers(ui, ("wait", n), "Seconds to wait", WAIT as usize, &mut now);
-                        ui.label("seconds");
+                        ui.label(t("Wait"));
+                        numbers(ui, ("wait", n), t("Seconds to wait"), WAIT as usize, &mut now);
+                        ui.label(t("seconds"));
                         *seconds = now as u64;
                     } else {
                         ui.add(egui::Label::new(&about).truncate());
                     }
                 }, |ui| {
-                    let remove = symbol(ui, true, look::DELETE, format!("Remove step {}", n + 1));
-                    (symbol(ui, n > 0, look::UP, format!("Move step {} up", n + 1)), remove)
+                    let remove = symbol(ui, true, look::DELETE, say!("Remove step {}", n + 1));
+                    (symbol(ui, n > 0, look::UP, say!("Move step {} up", n + 1)), remove)
                 });
                 if up || remove {
                     change = Some((n, remove));
@@ -418,10 +420,10 @@ impl Editor {
                 None => {}
             }
             if button.steps.is_empty() {
-                look::note(ui, "Nothing yet. Add what it should do.");
+                look::note(ui, t("Nothing yet. Add what it should do."));
             }
             if button.asks() {
-                look::note(ui, "Asks for a second tap, because it can disconnect a device that uses this PC's hotspot.");
+                look::note(ui, t("Asks for a second tap, because it can disconnect a device that uses this PC's hotspot."));
             }
             if self.adding.is_some() {
                 ui.separator();
@@ -432,12 +434,12 @@ impl Editor {
             } else if button.steps.len() < STEPS {
                 ui.add_space(4.0);
                 self.adders(ui, (page, Some(i)));
-                if ui.button(format!("{}  Wait", look::ADD)).clicked() {
+                if ui.button(format!("{}  {}", look::ADD, t("Wait"))).clicked() {
                     button.steps.push(Does::Wait(1));
                 }
-                look::note(ui, "Steps run one after another. After an app, add a wait before a shortcut for it.");
+                look::note(ui, t("Steps run one after another. After an app, add a wait before a shortcut for it."));
             } else {
-                look::note(ui, format!("{STEPS} steps is the most."));
+                look::note(ui, say!("{} steps is the most.", STEPS));
             }
         });
         if button != before {
@@ -451,7 +453,7 @@ impl Editor {
             Does::Open(what) if what.starts_with("shell:") => {
                 let apps = self.apps.lock().unwrap();
                 let app = apps.iter().flat_map(|a| a.iter()).find(|a| a.steps.first() == Some(does));
-                app.map_or("Open an app".into(), |a| format!("Open {}", a.name))
+                app.map_or(t("Open an app").into(), |a| say!("Open {}", a.name))
             }
             _ => does.about(),
         }
@@ -461,11 +463,11 @@ impl Editor {
     fn adders(&mut self, ui: &mut egui::Ui, at: At) {
         ui.horizontal_wrapped(|ui| {
             for (name, new) in [
-                ("App", New::App { search: String::new() }),
-                ("Shortcut", New::Keys { name: String::new(), held: [true, false, false, false], key: 0, record: None }),
-                ("Website or file", New::Link { name: String::new(), what: String::new() }),
-                ("Switch", New::Switch),
-                ("Timer", New::Timer { name: String::new(), minutes: 25 }),
+                (t("App"), New::App { search: String::new() }),
+                (t("Shortcut"), New::Keys { name: String::new(), held: [true, false, false, false], key: 0, record: None }),
+                (t("Website or file"), New::Link { name: String::new(), what: String::new() }),
+                (t("Switch"), New::Switch),
+                (t("Timer"), New::Timer { name: String::new(), minutes: 25 }),
                 ("OBS", New::Obs),
             ] {
                 if matches!(new, New::Obs) && !obs::connected() {
@@ -493,7 +495,7 @@ impl Editor {
 
     /// Choosing the program that brings a page to the front.
     fn program(&mut self, ui: &mut egui::Ui, device: &str, at: usize) {
-        ui.label("Show this page while a program is in front:");
+        ui.label(t("Show this page while a program is in front:"));
         let mut picked = None;
         ui.horizontal_wrapped(|ui| {
             for name in &self.programs {
@@ -502,13 +504,13 @@ impl Editor {
                 }
             }
         });
-        look::note(ui, "These are open now. When you leave the program, the page from before comes back.");
+        look::note(ui, t("These are open now. When you leave the program, the page from before comes back."));
         ui.horizontal(|ui| {
-            if ui.button("Choose a file").clicked() {
+            if ui.button(t("Choose a file")).clicked() {
                 self.choose(ui.ctx(), (at, None));
                 self.adding = None;
             }
-            if ui.button("Cancel").clicked() {
+            if ui.button(t("Cancel")).clicked() {
                 self.adding = None;
             }
         });
@@ -529,7 +531,7 @@ impl Editor {
         let (mut made, mut close) = (None, false);
         match new {
             New::App { search } => {
-                field(ui, "Find", search, "Name of the app");
+                field(ui, t("Find"), search, t("Name of the app"));
                 let apps = self.apps.lock().unwrap().clone();
                 let Some(apps) = apps else {
                     ui.spinner();
@@ -546,9 +548,9 @@ impl Editor {
                     }
                 });
                 if found.is_empty() {
-                    look::note(ui, "Not found. For a program that isn't in the Start menu, use Website or file.");
+                    look::note(ui, t("Not found. For a program that isn't in the Start menu, use Website or file."));
                 }
-                close = ui.button("Done").clicked();
+                close = ui.button(t("Done")).clicked();
             }
             New::Keys { name, held, key, record } => {
                 if let Some(heard) = record.as_ref().and_then(Recorder::done) {
@@ -565,8 +567,8 @@ impl Editor {
                 ui.horizontal(|ui| {
                     if record.is_some() {
                         ui.spinner();
-                        ui.label("Press the keys now. Esc stops.");
-                    } else if ui.button(format!("{}  Record", look::KEYBOARD)).clicked() {
+                        ui.label(t("Press the keys now. Esc stops."));
+                    } else if ui.button(format!("{}  {}", look::KEYBOARD, t("Record"))).clicked() {
                         let ctx = ui.ctx().clone();
                         *record = Recorder::start(move || ctx.request_repaint());
                     }
@@ -583,57 +585,57 @@ impl Editor {
                         for (i, (name, _)) in self.keys.iter().enumerate() {
                             ui.selectable_value(key, i, name);
                         }
-                    }).response.widget_info(|| egui::WidgetInfo::labeled(Role::ComboBox, true, "Key"));
+                    }).response.widget_info(|| egui::WidgetInfo::labeled(Role::ComboBox, true, t("Key")));
                 });
                 let names = held.iter().zip(HELD).filter(|(on, _)| **on).map(|(_, (name, _))| name);
                 let keys = names.chain([self.keys[*key].0.as_str()]).collect::<Vec<_>>().join("+");
                 if named {
-                    field(ui, "Name", name, &keys);
+                    field(ui, t("Name"), name, &keys);
                 }
-                look::note(ui, "Goes to the window you're using on the PC, unless that one runs as administrator.");
+                look::note(ui, t("Goes to the window you're using on the PC, unless that one runs as administrator."));
                 ui.horizontal(|ui| {
-                    if look::main_button(ui, "Add").clicked() {
+                    if look::main_button(ui, t("Add")).clicked() {
                         let name = if name.trim().is_empty() { keys.clone() } else { name.trim().into() };
                         made = Some((name, Does::Keys(keys)));
                     }
-                    close = made.is_some() || ui.button("Cancel").clicked();
+                    close = made.is_some() || ui.button(t("Cancel")).clicked();
                 });
             }
             New::Link { name, what } => {
-                field(ui, "Address", what, r"example.com or C:\folder\file");
+                field(ui, t("Address"), what, t("example.com or C:\\folder\\file"));
                 if named {
-                    field(ui, "Name", name, "");
+                    field(ui, t("Name"), name, "");
                 }
                 ui.horizontal(|ui| {
                     let ready = !what.trim().is_empty() && (!named || !name.trim().is_empty());
-                    if ui.add_enabled_ui(ready, |ui| look::main_button(ui, "Add")).inner.clicked() {
+                    if ui.add_enabled_ui(ready, |ui| look::main_button(ui, t("Add"))).inner.clicked() {
                         made = Some((name.trim().into(), Does::Open(whole(what))));
                     }
-                    close = made.is_some() || ui.button("Cancel").clicked();
+                    close = made.is_some() || ui.button(t("Cancel")).clicked();
                 });
             }
             New::Switch => {
                 ui.horizontal_wrapped(|ui| {
                     for (switch, _, name) in switches::ALL {
-                        if ui.button(name).clicked() {
-                            made = Some((name.into(), Does::Switch(switch)));
+                        if ui.button(t(name)).clicked() {
+                            made = Some((t(name).into(), Does::Switch(switch)));
                         }
                     }
                 });
-                look::note(ui, "Sound here plays the PC's sound on the device you tap, while it is open as a display. Away off means Home. Microphone mutes it for every program. Window here sends the window you're using to the device, and back with a second tap. Next speaker changes where the PC's own sound plays. A switch is blue while it's on, a muted microphone red.");
-                close = made.is_some() || ui.button("Cancel").clicked();
+                look::note(ui, t("Sound here plays the PC's sound on the device you tap, while it is open as a display. Away off means Home. Microphone mutes it for every program. Window here sends the window you're using to the device, and back with a second tap. Next speaker changes where the PC's own sound plays. A switch is blue while it's on, a muted microphone red."));
+                close = made.is_some() || ui.button(t("Cancel")).clicked();
             }
             New::Obs => {
                 let scenes = obs::now().map(|s| s.scenes);
                 ui.horizontal_wrapped(|ui| {
                     for (what, _, name) in obs::ALL {
-                        if ui.button(name).clicked() {
-                            made = Some((name.into(), Does::Obs(what)));
+                        if ui.button(t(name)).clicked() {
+                            made = Some((t(name).into(), Does::Obs(what)));
                         }
                     }
                 });
                 if let Some(scenes) = &scenes {
-                    ui.label("Scenes");
+                    ui.label(t("Scenes"));
                     ui.horizontal_wrapped(|ui| {
                         for scene in scenes {
                             if ui.button(scene).clicked() {
@@ -642,26 +644,26 @@ impl Editor {
                         }
                     });
                 } else {
-                    look::note(ui, "Open OBS to see its scenes here.");
+                    look::note(ui, t("Open OBS to see its scenes here."));
                 }
                 // OBS can open or change its scenes meanwhile.
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
-                look::note(ui, "Red while recording or streaming, blue for the scene that shows. Stream needs a second tap to start and to stop.");
-                close = made.is_some() || ui.button("Cancel").clicked();
+                look::note(ui, t("Red while recording or streaming, blue for the scene that shows. Stream needs a second tap to start and to stop."));
+                close = made.is_some() || ui.button(t("Cancel")).clicked();
             }
             New::Timer { name, minutes } => {
                 ui.horizontal(|ui| length(ui, minutes));
-                let usual = format!("{minutes} min");
+                let usual = say!("{} min", minutes);
                 if named {
-                    field(ui, "Name", name, &usual);
+                    field(ui, t("Name"), name, &usual);
                 }
-                look::note(ui, "Counts down on the button, then rings where the PC's sound plays. Tap twice to stop it early.");
+                look::note(ui, t("Counts down on the button, then rings where the PC's sound plays. Tap twice to stop it early."));
                 ui.horizontal(|ui| {
-                    if look::main_button(ui, "Add").clicked() {
+                    if look::main_button(ui, t("Add")).clicked() {
                         let name = if name.trim().is_empty() { usual } else { name.trim().into() };
                         made = Some((name, Does::Timer(*minutes)));
                     }
-                    close = made.is_some() || ui.button("Cancel").clicked();
+                    close = made.is_some() || ui.button(t("Cancel")).clicked();
                 });
             }
             New::Program => {}

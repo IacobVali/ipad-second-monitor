@@ -1,4 +1,5 @@
 //! Small Windows helpers: saved settings, hidden commands and running as administrator.
+use crate::words::t;
 use std::{os::windows::process::CommandExt, process::Command};
 use windows::{
     Win32::{
@@ -63,7 +64,7 @@ pub fn elevated(args: &str) -> Result<u32, String> {
     };
     let mut code = 1;
     unsafe {
-        ShellExecuteExW(&mut info).map_err(|_| "Windows permission was not given")?;
+        ShellExecuteExW(&mut info).map_err(|_| t("Windows permission was not given"))?;
         WaitForSingleObject(info.hProcess, INFINITE);
         let _ = GetExitCodeProcess(info.hProcess, &mut code);
         let _ = CloseHandle(info.hProcess);

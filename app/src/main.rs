@@ -33,8 +33,10 @@ mod timer;
 mod tray;
 mod ui;
 mod update;
+mod words;
 
 fn main() {
+    words::refresh();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["--ui"] => ui::run(),

@@ -2,6 +2,8 @@
 //!
 //! Discord tells this only to an application the user has allowed. An unapproved one works just for
 //! its owner, so everyone who wants this makes their own.
+use crate::words::t;
+use crate::say;
 use crate::{engine::Result, install, system};
 use serde_json::{Value, json};
 use std::{
@@ -65,14 +67,14 @@ pub fn muted() -> Option<[bool; 2]> {
 /// Asks the user in Discord, and saves the permission once it has proved to work.
 pub fn connect(id: &str, secret: &str) -> Result<()> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
-        return Err("The Client ID is a long number. Copy it from the OAuth2 page.".into());
+        return Err(t("The Client ID is a long number. Copy it from the OAuth2 page.").into());
     }
     let mut pipe = Pipe::open(id)?;
     let code = pipe.ask("AUTHORIZE", json!({"client_id": id, "scopes": SCOPES}), None)?;
-    let code = code["code"].as_str().ok_or("Discord gave no permission")?;
+    let code = code["code"].as_str().ok_or(t("Discord gave no permission"))?;
     let tokens = tokens(id, secret, &[("grant_type", "authorization_code"), ("code", code), ("redirect_uri", REDIRECT)])?;
     pipe.ask("AUTHENTICATE", json!({"access_token": tokens.0}), None)?;
-    read(&pipe.ask("GET_VOICE_SETTINGS", json!({}), None)?).ok_or("Discord didn't say whether you're muted")?;
+    read(&pipe.ask("GET_VOICE_SETTINGS", json!({}), None)?).ok_or(t("Discord didn't say whether you're muted"))?;
     system::set_setting(ID, id);
     system::set_setting(SECRET, secret);
     save(&tokens);
@@ -126,11 +128,11 @@ fn tokens(id: &str, secret: &str, request: &[(&str, &str)]) -> Result<(String, S
         .build()
         .send_form(form)
         .and_then(|mut r| r.body_mut().read_json())
-        .map_err(|e| format!("Discord's website: {e}"))?;
+        .map_err(|e| say!("Discord's website: {}", e))?;
     if let Some(error) = answer["error"].as_str() {
         return Err(refusal(error, answer["error_description"].as_str().unwrap_or_default(), secret.chars().count()));
     }
-    let text = |key: &str| answer[key].as_str().map(str::to_owned).ok_or("Discord gave no permission");
+    let text = |key: &str| answer[key].as_str().map(str::to_owned).ok_or(t("Discord gave no permission"));
     Ok((text("access_token")?, text("refresh_token")?))
 }
 
@@ -141,8 +143,8 @@ fn refusal(error: &str, about: &str, length: usize) -> String {
             "Discord doesn't accept this Client Secret. It has {length} characters, but they usually have 32. \
              Click Reset Secret on the OAuth2 page and copy the new one."
         ),
-        "invalid_client" => "This Client Secret doesn't belong to this Client ID. Copy both from the same OAuth2 page.".into(),
-        _ => format!("Discord refused: {error}. {about} The redirect must be exactly {REDIRECT}, and saved."),
+        "invalid_client" => t("This Client Secret doesn't belong to this Client ID. Copy both from the same OAuth2 page.").into(),
+        _ => say!("Discord refused: {}. {} The redirect must be exactly {}, and saved.", error, about, REDIRECT),
     }
 }
 
@@ -153,7 +155,7 @@ impl Pipe {
     fn open(id: &str) -> Result<Self> {
         let file = (0..10)
             .find_map(|n| OpenOptions::new().read(true).write(true).open(format!(r"\\.\pipe\discord-ipc-{n}")).ok())
-            .ok_or("Open Discord first, then try again.")?;
+            .ok_or(t("Open Discord first, then try again."))?;
         let mut pipe = Self(file);
         pipe.send(0, &json!({"v": 1, "client_id": id}))?;
         while pipe.next()?["evt"] != "READY" {}
@@ -175,14 +177,14 @@ impl<T: Read + Write> Pipe<T> {
             self.0.read_exact(&mut head).map_err(|e| e.to_string())?;
             let [kind, length] = [0, 4].map(|at| u32::from_le_bytes(head[at..at + 4].try_into().unwrap()));
             if length > 1 << 20 {
-                return Err("Discord sent something unknown".into());
+                return Err(t("Discord sent something unknown").into());
             }
             let mut text = vec![0; length as usize];
             self.0.read_exact(&mut text).map_err(|e| e.to_string())?;
             let message: Value = serde_json::from_slice(&text).map_err(|e| e.to_string())?;
             match kind {
                 1 => return Ok(message),
-                2 => return Err(format!("Discord: {}", message["message"].as_str().unwrap_or("closed the connection"))),
+                2 => return Err(format!("Discord: {}", message["message"].as_str().unwrap_or(t("closed the connection")))),
                 3 => self.send(4, &message)?,
                 _ => {}
             }

@@ -1,4 +1,6 @@
 //! The timers of buttons. They run on without a device, until the app quits.
+use crate::words::t;
+use crate::say;
 use crate::{pages::Button, soundtest};
 use std::{sync::{Mutex, OnceLock}, thread::sleep, time::{Duration, Instant}};
 use windows::{
@@ -42,11 +44,11 @@ fn same(a: &Button, b: &Button) -> bool {
 
 pub fn now() -> Vec<Shown> {
     let now = Instant::now();
-    let show = |t: &Timer| {
-        let over = now.checked_duration_since(t.end);
+    let show = |timer: &Timer| {
+        let over = now.checked_duration_since(timer.end);
         Shown {
-            button: t.button.clone(),
-            text: if over.is_some() { "Time's up".into() } else { left(t.end - now) },
+            button: timer.button.clone(),
+            text: if over.is_some() { t("Time's up").into() } else { left(timer.end - now) },
             rings: over.is_some(),
             lit: over.is_some_and(|over| over.as_secs() % 2 == 0),
         }
@@ -57,7 +59,7 @@ pub fn now() -> Vec<Shown> {
 /// Whole minutes, and seconds only in the last one: each change is a new picture to send.
 fn left(time: Duration) -> String {
     let seconds = time.as_millis().div_ceil(1000);
-    if seconds > 60 { format!("{} min", seconds.div_ceil(60)) } else { format!("{seconds} s") }
+    if seconds > 60 { say!("{} min", seconds.div_ceil(60)) } else { say!("{} s", seconds) }
 }
 
 pub fn start(button: &Button, minutes: u64) {

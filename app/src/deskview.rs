@@ -1,4 +1,6 @@
 //! The "Your desk" screen: where the screens stand and how big they really are.
+use crate::words::t;
+use crate::say;
 use crate::{desk::{self, Desk, LARGEST, SMALLEST, Screen}, display, look, system};
 use eframe::egui::{self, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, accesskit::Role, vec2};
 use std::{sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}}, time::{Duration, Instant}};
@@ -30,38 +32,38 @@ impl DeskView {
         let screens: Vec<_> = seen.iter().map(|(s, _)| s.clone()).collect();
         if screens.len() < 2 {
             look::card(ui, false, |ui| {
-                ui.label("Open a device as a display first. Then you can show here where it stands.");
+                ui.label(t("Open a device as a display first. Then you can show here where it stands."));
             });
             return;
         }
         look::card(ui, false, |ui| {
             let known = screens.iter().all(|s| s.inches().is_some());
             let mut on = system::setting(desk::ON) == "on";
-            let about = "It goes to a screen only where that one stands, and moves equally fast on all of them.";
+            let about = t("It goes to a screen only where that one stands, and moves equally fast on all of them.");
             ui.add_enabled_ui(known || on, |ui| {
-                if look::switch(ui, &mut on, "The mouse follows your desk", about) {
+                if look::switch(ui, &mut on, t("The mouse follows your desk"), about) {
                     system::set_setting(desk::ON, if on { "on" } else { "" });
                 }
             });
             if !known {
-                look::note(ui, "First give the size of each screen below.");
+                look::note(ui, t("First give the size of each screen below."));
             } else if Desk::new(&screens, &desk::places(&screens)).is_none() {
-                let text = "Off for now: a screen stands where the mouse can't reach it. Move it beside, above or below another one.";
+                let text = t("Off for now: a screen stands where the mouse can't reach it. Move it beside, above or below another one.");
                 ui.colored_label(look::palette(ui).bad, text);
             } else {
-                look::note(ui, "Games that hold the mouse, and programs running as administrator, keep Windows' own rules.");
+                look::note(ui, t("Games that hold the mouse, and programs running as administrator, keep Windows' own rules."));
             }
         });
         look::card(ui, false, |ui| {
-            look::note(ui, "Drag each screen to where it stands, or click it and use the arrow keys.");
+            look::note(ui, t("Drag each screen to where it stands, or click it and use the arrow keys."));
             self.draw(ui, &screens);
         });
-        look::section(ui, "Real sizes");
+        look::section(ui, t("Real sizes"));
         look::card(ui, false, |ui| {
             for s in &screens {
                 size(ui, s);
             }
-            look::note(ui, "From corner to corner, without the frame.");
+            look::note(ui, t("From corner to corner, without the frame."));
         });
         self.text(ui, seen);
     }
@@ -87,9 +89,9 @@ impl DeskView {
             let point = |x: f64, y: f64| start + vec2(((x - left) * scale) as f32, ((y - top) * scale) as f32);
             let glass = Rect::from_min_max(point(at.0, at.1), point(at.0 + sizes[i].0, at.1 + sizes[i].1)).shrink(1.0);
             let response = ui.interact(glass, ui.scope_id().with(("screen", &s.id)), Sense::click_and_drag());
-            let inches = s.inches().map_or("size?".into(), |i| format!("{i:.0} inch"));
+            let inches = s.inches().map_or(t("size?").into(), |i| say!("{} inch", format!("{:.0}", i)));
             let name = format!("{}, {inches}", s.name);
-            response.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, format!("Move {name}")));
+            response.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, say!("Move {}", name)));
             if response.clicked() || response.drag_started() {
                 response.request_focus();
             }
@@ -136,17 +138,17 @@ impl DeskView {
         if others.is_empty() || !known(main) {
             return;
         }
-        look::section(ui, "Text size");
+        look::section(ui, t("Text size"));
         look::card(ui, false, |ui| {
             for (s, (now, most)) in others {
                 let best = desk::best_scale(s, main, *scale, most);
                 if best == now {
-                    look::row(ui, |ui| _ = ui.label(format!("{}: {now}%", s.name)), |ui| look::pill(ui, "Matches", true));
+                    look::row(ui, |ui| _ = ui.label(format!("{}: {now}%", s.name)), |ui| look::pill(ui, t("Matches"), true));
                     continue;
                 }
-                let text = format!("{}: {now}% now, {best}% recommended", s.name);
+                let text = say!("{}: {}% now, {}% recommended", s.name, now, best);
                 let ready = self.tried.is_none();
-                let label = format!("Try {best}%");
+                let label = say!("Try {}%", best);
                 if look::row(ui, |ui| _ = ui.label(text), |ui| ui.add_enabled(ready, egui::Button::new(label)).clicked()) {
                     self.tried = Some(Tried { source: s.source.clone(), before: now, now: best, at: Instant::now() });
                     let (source, failed, ctx) = (s.source.clone(), self.failed.clone(), ui.ctx().clone());
@@ -156,7 +158,7 @@ impl DeskView {
                     });
                 }
             }
-            look::note(ui, format!("Recommended: text about as big as on {}.", main.name));
+            look::note(ui, say!("Recommended: text about as big as on {}.", main.name));
         });
     }
 
@@ -165,8 +167,8 @@ impl DeskView {
         let Some(tried) = &self.tried else { return };
         if self.failed.load(Relaxed) {
             let (open, close) = look::card(ui, true, |ui| {
-                ui.label(format!("Windows didn't take the new size. Choose {}% under Scale in its display settings.", tried.now));
-                ui.horizontal(|ui| (look::main_button(ui, "Open display settings").clicked(), ui.button("Close").clicked())).inner
+                ui.label(say!("Windows didn't take the new size. Choose {}% under Scale in its display settings.", tried.now));
+                ui.horizontal(|ui| (look::main_button(ui, t("Open display settings")).clicked(), ui.button(t("Close")).clicked())).inner
             });
             if open {
                 let _ = std::process::Command::new("explorer.exe").arg("ms-settings:display").spawn();
@@ -179,9 +181,9 @@ impl DeskView {
         }
         let left = TRY.saturating_sub(tried.at.elapsed());
         let (keep, back) = look::card(ui, true, |ui| {
-            look::name(ui, &format!("Is {}% OK?", tried.now));
-            ui.label(format!("It goes back to {}% in {} seconds.", tried.before, left.as_secs() + 1));
-            ui.horizontal(|ui| (look::main_button(ui, "Keep it").clicked(), ui.button("Go back").clicked())).inner
+            look::name(ui, &say!("Is {}% OK?", tried.now));
+            ui.label(say!("It goes back to {}% in {} seconds.", tried.before, left.as_secs() + 1));
+            ui.horizontal(|ui| (look::main_button(ui, t("Keep it")).clicked(), ui.button(t("Go back")).clicked())).inner
         });
         ui.ctx().request_repaint_after(Duration::from_millis(250));
         if keep {
@@ -209,12 +211,12 @@ fn size(ui: &mut Ui, s: &Screen) {
     look::row(ui, |ui| _ = ui.label(&s.name), |ui| {
         let mut inches = known.unwrap_or_else(|| s.guess());
         // Nobody has to change a guess that is right.
-        let right = known.is_none() && look::main_button(ui, "That's right").clicked();
-        let field = egui::DragValue::new(&mut inches).range(SMALLEST..=LARGEST).speed(0.1).max_decimals(1).suffix(" inch");
+        let right = known.is_none() && look::main_button(ui, t("That's right")).clicked();
+        let field = egui::DragValue::new(&mut inches).range(SMALLEST..=LARGEST).speed(0.1).max_decimals(1).suffix(format!(" {}", t("inch")));
         let response = ui.add(field);
-        response.widget_info(|| egui::WidgetInfo::labeled(Role::SpinButton, true, format!("Size of {}", s.name)));
+        response.widget_info(|| egui::WidgetInfo::labeled(Role::SpinButton, true, say!("Size of {}", s.name)));
         if known.is_none() {
-            look::note(ui, "Is this its size?");
+            look::note(ui, t("Is this its size?"));
         }
         if response.changed() || right {
             desk::save_size(s, inches);

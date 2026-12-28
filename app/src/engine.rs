@@ -1,4 +1,5 @@
 //! The streaming engine (Rubylight): its service, its local API and who gets the sound.
+use crate::words::t;
 use crate::{audio, system};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf, sync::Arc, time::Duration};
@@ -143,8 +144,8 @@ pub struct Engine {
 impl Engine {
     pub fn new() -> Result<Self> {
         use ureq::tls::{Certificate, RootCerts, TlsConfig, TlsProvider};
-        let password = fs::read_to_string(password_file()).map_err(|_| "Not installed yet")?;
-        let pem = fs::read(certificate()).map_err(|_| "Not installed yet")?;
+        let password = fs::read_to_string(password_file()).map_err(|_| t("Not installed yet"))?;
+        let pem = fs::read(certificate()).map_err(|_| t("Not installed yet"))?;
         let root = Certificate::from_pem(&pem).map_err(|e| e.to_string())?;
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
@@ -183,7 +184,7 @@ impl Engine {
             .and_then(|mut r| r.body_mut().read_json())
             .map_err(|e| e.to_string())?;
         if answer["status"] == false {
-            return Err(answer["error"].as_str().unwrap_or("The engine refused").into());
+            return Err(answer["error"].as_str().unwrap_or(t("The engine refused")).into());
         }
         Ok(())
     }
