@@ -1,0 +1,16 @@
+{
+  "name": "drumlight",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true },
+  "vars": {
+    // Base: real money. For test money use eip155:84532 (Base Sepolia).
+    "NETWORK": "eip155:8453",
+    "FACILITATOR": "https://facilitator.payai.network",
+    // What a bot pays for the page, or for one clip.
+    "PRICE": "$0.01",
+    // The public address that gets the money, the same as Second Screen's. Never a private key.
+    "PAY_TO": "0xD6D46AE432C443A75898503a6383C5Da1710396C"
+  }
+}

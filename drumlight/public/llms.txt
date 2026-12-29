@@ -1,0 +1,14 @@
+# Drumlight
+
+Turns a short script into a vertical animated clip, one scene per line.
+Free for people in a browser. Bots and AI agents pay $0.01 a request in USDC on Base, through x402 (https://www.x402.org).
+
+GET /api/clip?script=First%20line%0ASecond%20line&look=lantern&pace=steady
+
+- script: 1 to 6 lines, 420 characters at most, %0A between lines
+- look: lantern, cutouts, ledger or marquee
+- pace: calm, steady or quick
+
+Answers with an animated SVG, 540 by 960. It loops and has no sound.
+Without a payment the answer is 402, with the terms in the PAYMENT-REQUIRED header.
+A request with a mistake in it answers 400 and is never charged.

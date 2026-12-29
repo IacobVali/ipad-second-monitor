@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drumlight short video studio</title>
+<meta name="claude:search" content="Drumlight is a free studio that turns written lines into vertical short videos. Visitors spin an illustrated zoetrope, type a script, pick one of four looks and watch it play, then keep clips on a week planner. Marigold, red and deep violet fairground look. Also: landing page, reel maker, kinetic text video.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@400;600&display=swap">
+<style>
+:root{--sun:#f6b930;--ink:#221a45;--red:#d5342b;--sky:#a9d8e8;--paper:#fffaf0}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px;scroll-behavior:smooth}
+body{color-scheme:light;margin:0;background:var(--sun);color:var(--ink);font:17px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(48px,6vw,88px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:auto}
+h1,h2,h3{font-family:Caprasimo,Georgia,serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,5vw,60px)}h2{font-size:clamp(32px,4vw,46px)}h3{font-size:24px}
+p{margin:16px 0;max-width:60ch}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.ink :focus-visible{outline-color:var(--sun)}
+button,.btn{font:600 16px/1.2 Figtree,system-ui,sans-serif;min-height:44px;padding:10px 20px;border:2px solid var(--ink);border-radius:10px;transition:background-color .15s,color .15s;background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:hover,.btn:hover{background:#221a4518}.fill,.fill:hover{background:var(--ink);color:var(--paper)}
+.ink{background:var(--ink);color:var(--paper)}.paper{background:var(--paper)}
+.ink button{border-color:#fffaf066;color:var(--paper)}.ink button:hover{background:#fffaf01f}
+.ink button[aria-pressed=true],.ink .go,.ink .go:hover{background:var(--sun);border-color:var(--sun);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:10px;background:var(--paper);padding:10px;z-index:9}
+header{padding:16px max(5vw,16px)}
+header .in{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center}
+.logo{font:26px Caprasimo,Georgia,serif;text-decoration:none;margin-right:auto}
+nav{display:flex;flex-wrap:wrap;gap:0 20px}
+nav a{padding:10px 0;font-weight:600;text-decoration:none}nav a:hover{text-decoration:underline}
+#hero{padding-block:12px 0;overflow:hidden}
+#hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:center}
+#drum{width:100%;aspect-ratio:1/.86;display:block;cursor:grab;touch-action:pan-y}
+#studio .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:clamp(24px,6vw,88px);align-items:center}
+label{font-weight:600;display:block;margin:20px 0 8px}
+textarea{width:100%;font:17px/1.5 Figtree,system-ui,sans-serif;padding:16px;border:0;border-radius:10px;background:var(--paper);color:var(--ink);resize:vertical}
+.phone{background:#0f0a26;border-radius:32px;padding:12px;width:100%;max-width:340px;justify-self:center}
+.phone canvas{width:100%;display:block;border-radius:20px}
+input[type=range]{flex:1;height:44px;accent-color:var(--sun)}
+.small{font-size:14px}
+#strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;background:var(--ink);padding:12px;border-radius:16px;margin-top:32px}
+#strip button{display:block;padding:0;border:0;background:none;color:var(--paper);text-align:left}
+#strip canvas{width:100%;display:block;border-radius:4px}#strip span{display:block;padding:12px 4px 4px}
+#strip button:hover span{text-decoration:underline}
+#week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:24px}
+#week>div{border:2px solid var(--ink);border-radius:12px;min-height:168px;padding:12px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+#week b{font-weight:600}#week span{flex:1;font-size:15px;line-height:1.4}
+#week button{padding:8px;font-size:15px;width:100%}
+#week .on{background:var(--red);border-color:var(--red);color:#fff}#week .on button{border-color:#fff;color:#fff}
+.plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,6vw,88px);margin-top:32px}
+pre{overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ink);color:var(--paper);padding:16px;border-radius:10px;font-size:14px}
+details{border-top:2px solid var(--ink);padding:4px 0}
+summary{cursor:pointer;font-weight:600;padding:16px 0;font-size:18px}
+footer .in{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:center;justify-content:space-between}
+@media(max-width:760px){#hero .in,#studio .in,.plans{grid-template-columns:minmax(0,1fr)}#week{grid-template-columns:minmax(0,1fr)}#week>div{min-height:0}#strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="in"><a class="logo" href="#hero">Drumlight</a><nav aria-label="Main"><a href="#studio">Studio</a><a href="#how">Looks</a><a href="#plan">Planner</a><a href="#free">Who pays</a><a href="#faq">Questions</a></nav></div></header>
+<main id="main">
+<section id="hero" class="band"><div class="in">
+<div><h1>Type up to six lines and get a vertical video</h1><p>Drumlight animates your words, one scene per line, in your browser. It is free and there is no account to make.</p><div class="row"><a class="btn fill" href="#studio">Write a clip</a><a class="btn" href="#how">See the four looks</a></div></div>
+<canvas id="drum" role="img" aria-label="A red zoetrope drum. A strip of birds inside appears to fly as it turns. Drag to spin it."></canvas>
+</div></section>
+
+<section id="studio" class="band ink"><div class="in">
+<div><h2>Studio</h2><p>One line is one scene. The clip redraws as you type.</p>
+<label for="script">Your script</label><textarea id="script" rows="5" maxlength="420">The oven goes on at four
+Rye comes out at six
+Buns at seven, still hot
+We close when the shelf is empty</textarea>
+<label id="lookl">Look</label><div class="row" id="looks" role="group" aria-labelledby="lookl"></div>
+<label id="pacel">Pace</label><div class="row" id="paces" role="group" aria-labelledby="pacel"></div>
+<p id="info" class="small" aria-live="polite"></p></div>
+<div><div class="phone"><canvas id="clip" width="540" height="960" role="img" aria-label="Preview of your clip"></canvas></div>
+<div class="row" style="max-width:340px;margin:12px auto 0"><button id="play" class="go">Pause</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in clip"></div>
+<div class="row" style="max-width:340px;margin:8px auto 0"><button id="save" hidden>Save as video</button><span id="saved" class="small" role="status"></span></div></div>
+</div></section>
+
+<section id="how" class="band paper"><div class="in"><h2>Four looks for the same words</h2><p>These frames use your script. Choose one to open it in the studio.</p><div id="strip"></div></div></section>
+
+<section id="plan" class="band paper" style="padding-top:0"><div class="in"><h2>Plan a week of clips</h2><p>Add the clip in your studio to a day, and open it again when you want to change or save it. Drumlight does not post for you. The plan stays in this browser.</p><div id="week"></div><p class="small" id="said" role="status"></p></div></section>
+
+<section id="free" class="band"><div class="in"><h2>Free for people, one cent for bots</h2><div class="plans">
+<div><h3>GitHub sponsors</h3><p>Anyone can sponsor the person who makes Drumlight. Sponsoring adds no features, since every look and every save is already free.</p><p><a class="btn fill" href="https://github.com/sponsors/IacobVali">Sponsor on GitHub</a></p></div>
+<div><h3>Bots and AI agents</h3><p>They pay $0.01 a request in USDC on Base, through x402, and get an animated SVG back. A request with a mistake in it is not charged.</p><pre><code>GET /api/clip?script=Hello%0AWorld&amp;look=lantern&amp;pace=steady</code></pre></div></div></div></section>
+
+<section id="faq" class="band paper"><div class="in"><h2>Questions</h2><div style="margin-top:24px">
+<details open><summary>What is the drum at the top?</summary><p>A zoetrope, a toy from the 1830s. You look through the slits while it turns, and the drawings inside seem to move.</p></details>
+<details><summary>Where do my words go?</summary><p>Nowhere. The clip is drawn and recorded in your browser, and the week plan is kept there too.</p></details>
+<details><summary>What file do I get?</summary><p>A 540 by 960 video, WebM or MP4 depending on your browser. It has no sound.</p></details></div></div></section>
+</main>
+<footer class="band ink" style="padding-block:32px"><div class="in"><span class="logo">Drumlight</span><nav aria-label="Footer"><a href="#studio">Studio</a><a href="https://github.com/sponsors/IacobVali">Sponsor</a><a href="/llms.txt">For bots</a></nav></div></footer>
+
+<script>
+{
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches,TAU=Math.PI*2;
+/* Zoetrope */
+const dc=$('drum'),d=dc.getContext('2d');let ang=.2,vel=still?0:1.6,drag=null;
+const bird=(x,y,s,f,sq)=>{d.save();d.translate(x,y);d.scale(sq*s,s);d.fillStyle='#221a45';const w=Math.sin(f)*26;
+ d.beginPath();d.ellipse(0,0,20,8,-.1,0,TAU);d.fill();d.beginPath();d.arc(19,-6,7,0,TAU);d.fill();
+ d.beginPath();d.moveTo(-17,0);d.lineTo(-36,-7);d.lineTo(-32,7);d.fill();
+ d.beginPath();d.moveTo(-9,-2);d.quadraticCurveTo(-14,-w,-4,-w*1.5);d.quadraticCurveTo(10,-w*.7,11,-2);d.fill();
+ d.fillStyle='#d5342b';d.beginPath();d.moveTo(25,-8);d.lineTo(35,-4);d.lineTo(25,-2);d.fill();d.restore()};
+const drum=()=>{const r=devicePixelRatio||1,W=dc.clientWidth,H=dc.clientHeight;if(dc.width!==Math.round(W*r)){dc.width=Math.round(W*r);dc.height=Math.round(H*r)}
+ d.setTransform(W*r/700,0,0,H*r/602,0,0);d.clearRect(0,0,700,602);
+ const cx=350,R=285,ry=74,top=130,bot=372,N=12;
+ d.fillStyle='#e39d18';d.beginPath();d.ellipse(cx,575,260,27,0,0,TAU);d.fill();
+ d.fillStyle='#221a45';d.beginPath();d.moveTo(322,430);d.lineTo(378,430);d.quadraticCurveTo(384,530,470,570);d.lineTo(230,570);d.quadraticCurveTo(316,530,322,430);d.fill();
+ // inside back wall
+ d.fillStyle='#8f1d22';d.beginPath();d.ellipse(cx,top,R,ry,0,0,TAU);d.fill();
+ d.save();d.beginPath();d.ellipse(cx,top,R,ry,0,0,TAU);d.clip();
+ d.fillStyle='#fffaf0';d.beginPath();d.ellipse(cx,top+22,R,ry,0,Math.PI,TAU);d.lineTo(cx+R,top+190);d.lineTo(cx-R,top+190);d.fill();
+ for(let i=0;i<N;i++){const a=ang+i*TAU/N,s=Math.sin(a);if(s<0){const x=cx+Math.cos(a)*R*.92;bird(x,top+s*ry+76,1.0,i*TAU/N*2+ang*3,Math.max(.12,-s))}}
+ d.restore();
+ // front wall
+ const g=d.createLinearGradient(cx-R,0,cx+R,0);g.addColorStop(0,'#ec5a3c');g.addColorStop(.35,'#d5342b');g.addColorStop(1,'#a3222a');d.fillStyle=g;
+ d.beginPath();d.moveTo(cx-R,top);d.ellipse(cx,top,R,ry,0,Math.PI,0,true);d.lineTo(cx+R,bot);d.ellipse(cx,bot,R,ry,0,0,Math.PI);d.closePath();d.fill();
+ for(let i=0;i<N;i++){const a=ang+i*TAU/N,s=Math.sin(a);if(s>.04){const x=cx+Math.cos(a)*R,w=17*s,y=top+s*ry+26;
+  d.fillStyle='#4a1030';d.beginPath();d.roundRect(x-w/2,y,w,104,w/2);d.fill();
+  const b=a+TAU/N/2,t=Math.sin(b);if(t>.05){const X=cx+Math.cos(b)*R,Y=bot+t*ry-70;d.fillStyle='#f6b930';d.beginPath();d.moveTo(X,Y-32);d.lineTo(X+25*t,Y);d.lineTo(X,Y+32);d.lineTo(X-25*t,Y);d.fill()}}}
+ d.lineWidth=11;d.strokeStyle='#f6b930';for(const y of[top+5,bot-9]){d.beginPath();d.ellipse(cx,y,R-5,ry,0,.02,Math.PI-.02);d.stroke()}
+ d.lineWidth=5;d.strokeStyle='#221a45';d.beginPath();d.ellipse(cx,top,R,ry,0,0,TAU);d.stroke()};
+dc.onpointerdown=e=>{drag=e.clientX;dc.setPointerCapture(e.pointerId)};
+dc.onpointermove=e=>{if(drag!==null){const m=(e.clientX-drag)/dc.clientWidth*2.6;ang-=m;vel=still?0:Math.max(-5,Math.min(5,-m*40));drag=e.clientX;drum()}};
+dc.onpointerup=dc.onpointercancel=()=>drag=null;
+
+/* Studio */
+const cv=$('clip'),c=cv.getContext('2d'),disp='Caprasimo,Georgia,serif',sans='Figtree,system-ui,sans-serif';
+const ease=x=>1-(1-Math.min(1,Math.max(0,x)))**3;
+const wrap=(s,font,size,max)=>{for(;;size-=4){c.font=font.replace('#',size);const out=[];let l='';for(const w of s.split(/\s+/)){const n=l?l+' '+w:w;if(l&&c.measureText(n).width>max){out.push(l);l=w}else l=n}out.push(l);
+ if(size<=26||(out.length*size*1.12<520&&out.every(x=>c.measureText(x).width<=max)))return{out,size}}};
+const words=(s,font,size,x,y,max,fn)=>{const{out,size:z}=wrap(s,font,size,max),h=z*1.12;let k=0,Y=y-(out.length-1)*h/2;c.textBaseline='middle';c.textAlign='left';
+ for(const l of out){let X=x;for(const w of l.split(' ')){c.save();fn(w,X,Y,k++,z);c.restore();c.font=font.replace('#',z);X+=c.measureText(w+' ').width}Y+=h}};
+const LOOKS={
+ Lantern(s,i,t,p){const g=c.createLinearGradient(0,0,0,960);g.addColorStop(0,'#221a45');g.addColorStop(1,'#6a2a5c');c.fillStyle=g;c.fillRect(0,0,540,960);
+  const x=270+Math.sin(i*2+p)*130,y=230+Math.cos(i+p*2)*30;c.fillStyle='#f6b930';c.beginPath();c.arc(x,y,90*ease(t*2),0,TAU);c.fill();c.fillStyle='#ffe39a';c.beginPath();c.arc(x-18,y-18,48*ease(t*2),0,TAU);c.fill();
+  c.fillStyle='#160f33';c.beginPath();c.moveTo(0,960);for(let k=0;k<=540;k+=30)c.lineTo(k,835+Math.sin(k/85+i*2+p)*32);c.lineTo(540,960);c.fill();
+  words(s,`#px ${disp}`,74,50,560,440,(w,X,Y,k)=>{const e=ease((t-k*.1)*2.5);c.globalAlpha=e;c.fillStyle='#fffaf0';c.fillText(w,X,Y+(1-e)*40)})},
+ Cutouts(s,i,t,p){const C=[['#a9d8e8','#d5342b','#f6b930'],['#f6b930','#221a45','#d5342b'],['#d5342b','#f6b930','#a9d8e8']][i%3];c.fillStyle=C[0];c.fillRect(0,0,540,960);const e=ease(t*2);
+  c.save();c.translate(410,170);c.rotate(p*.7+i);c.scale(e,e);c.fillStyle=C[1];c.beginPath();for(let k=0;k<20;k++){const r=k%2?95:155,a=k*TAU/20;c.lineTo(Math.cos(a)*r,Math.sin(a)*r)}c.fill();c.restore();
+  c.fillStyle=C[2];c.beginPath();c.ellipse(120,960+(1-e)*250,270,170,.2,0,TAU);c.fill();
+  words(s,`#px ${disp}`,72,60,535,410,(w,X,Y,k,z)=>{const q=ease((t-k*.09)*3);if(q<=0)return;const W=c.measureText(w).width;c.translate(X+W/2,Y);c.rotate((k%2?.03:-.03)+(1-q)*.4);c.scale(q,q);c.fillStyle='#fffaf0';c.fillRect(-W/2-9,-z*.54,W+18,z*1.06);c.fillStyle='#221a45';c.fillText(w,-W/2,0)})},
+ Ledger(s,i,t,p,n){c.fillStyle='#fffaf0';c.fillRect(0,0,540,960);c.fillStyle='#a9d8e8';for(let y=70;y<960;y+=56)c.fillRect(0,y,540,2);c.fillStyle='#d5342b';c.fillRect(56,0,3,960);
+  c.font=`600 150px ${sans}`;c.textAlign='left';c.textBaseline='middle';c.fillText(i+1,82,190);c.font=`600 30px ${sans}`;c.fillStyle='#221a45';c.fillText('of '+n,185,235);
+  words(s,`600 #px ${sans}`,66,84,540,410,(w,X,Y,k,z)=>{const W=c.measureText(w).width,e=ease((t-k*.12)*4);c.fillStyle='#f6b930';c.fillRect(X-4,Y+z*.12,(W+8)*e,z*.36);c.globalAlpha=e;c.fillStyle='#221a45';c.fillText(w,X,Y)})},
+ Marquee(s,i,t,p){c.fillStyle='#a3222a';c.fillRect(0,0,540,960);c.fillStyle='#d5342b';for(let k=-1;k<7;k+=2)c.fillRect(k*90+((p*60)%180),0,90,960);
+  c.fillStyle='#221a45';c.beginPath();c.roundRect(34,230,472,500,30);c.fill();const on=Math.floor(p*5);let q=0;const dot=(x,y)=>{c.fillStyle=(q+++on)%3?'#7d5a2a':'#ffe39a';c.beginPath();c.arc(x,y,8,0,TAU);c.fill()};
+  for(let k=0;k<11;k++)dot(60+k*42,254);for(let k=1;k<11;k++)dot(480,254+k*45);for(let k=1;k<11;k++)dot(480-k*42,704);for(let k=1;k<10;k++)dot(60,704-k*45);
+  words(s,`#px ${disp}`,66,92,480,356,(w,X,Y,k)=>{if(t>k*.13){c.fillStyle='#f6b930';c.fillText(w,X,Y)}})}};
+const PACE={Calm:3.2,Steady:2.4,Quick:1.7};let look='Lantern',pace='Steady',pos=0,playing=!still,rec=null;
+const lines=()=>{const l=$('script').value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,6);return l.length?l:['Your first line']};
+const total=()=>lines().length*PACE[pace];
+const frame=()=>{const l=lines(),s=PACE[pace],i=Math.min(l.length-1,Math.floor(pos/s));LOOKS[look](l[i],i,pos-i*s,pos,l.length);
+ const dark=look==='Ledger'||look==='Cutouts';c.fillStyle=dark?'#221a4540':'#ffffff55';c.fillRect(30,30,480,6);c.fillStyle=dark?'#221a45':'#fff';c.fillRect(30,30,480*Math.min(1,pos/total()),6);$('seek').value=pos/total()*1000};
+const setPlay=v=>{playing=v;$('play').textContent=v?'Pause':'Play'};
+const note=()=>{pos=Math.min(pos,total()-.01);$('info').textContent=`${lines().length} ${lines().length===1?'scene':'scenes'}, ${total().toFixed(1)} seconds, vertical 9:16`;frame();strip()};
+const pick=(id,o,get,set)=>{const el=$(id),dr=()=>el.innerHTML=Object.keys(o).map(k=>`<button id="${id}-${k}" aria-pressed="${k===get()}">${k}</button>`).join('');
+ el.onclick=e=>{const b=e.target.closest('button');if(b&&!rec){set(b.textContent);const id2=b.id;dr();$(id2).focus();pos=still?1.5:0;note()}};dr()};
+
+/* The four looks, drawn with the visitor's own words */
+$('strip').innerHTML=Object.keys(LOOKS).map(k=>`<button data-k="${k}"><canvas width="270" height="480" aria-hidden="true"></canvas><span>${k}</span></button>`).join('');
+const strip=()=>{const l=lines();[...$('strip').children].forEach((b,n)=>{const i=n%l.length;LOOKS[b.dataset.k](l[i],i,1.6,1.6,l.length);b.firstChild.getContext('2d').drawImage(cv,0,0,270,480)});frame()};
+$('strip').onclick=e=>{const b=e.target.closest('button');if(b&&!rec){$('looks-'+b.dataset.k).click();$('studio').scrollIntoView()}};
+
+/* Planner, kept in this browser */
+const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];let week=Array(7).fill(null);
+try{const w=JSON.parse(localStorage.getItem('drumlight-week'));if(Array.isArray(w))week=DAYS.map((_,i)=>{const x=w[i];return x&&typeof x.script==='string'&&Object.hasOwn(LOOKS,x.look)&&Object.hasOwn(PACE,x.pace)?x:null})}catch{}
+const days=()=>$('week').replaceChildren(...DAYS.map((n,i)=>{const o=document.createElement('div'),x=document.createElement('b'),y=document.createElement('span'),w=week[i];x.textContent=n;o.append(x,y);
+ const add=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-label',`${t}, ${n}`);b.onclick=()=>{if(!rec)f()};o.append(b)};
+ const put=(v,say)=>{week[i]=v;let kept=true;try{localStorage.setItem('drumlight-week',JSON.stringify(week))}catch{kept=false}days();$('said').textContent=say+(kept?'':'. This browser will not keep the plan after you close the page');$('week').children[i].querySelector('button').focus()};
+ if(w){o.className='on';y.textContent=w.script.trim().split('\n')[0];
+  add('Open',()=>{$('script').value=w.script;$('looks-'+w.look).click();$('paces-'+w.pace).click();$('script').dispatchEvent(new Event('input',{bubbles:true}));$('studio').scrollIntoView()});add('Clear',()=>put(null,n+' is empty'))}
+ else add('Add clip',()=>put({script:lines().join('\n'),look,pace},'Clip added to '+n));return o}));
+
+pick('looks',LOOKS,()=>look,v=>look=v);pick('paces',PACE,()=>pace,v=>pace=v);
+$('script').oninput=note;$('play').onclick=()=>setPlay(!playing);
+$('seek').oninput=e=>{setPlay(false);pos=e.target.value/1000*(total()-.01);frame()};
+/* Saving needs a page opened directly: embedded frames block downloads */
+if(self===top&&self.MediaRecorder&&cv.captureStream){$('save').hidden=false;$('save').onclick=()=>{if(rec)return;const type=['video/webm;codecs=vp9','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t));if(!type){$('saved').textContent='This browser cannot record video.';return}
+ const parts=[];rec=new MediaRecorder(cv.captureStream(30),{mimeType:type,videoBitsPerSecond:6e6});rec.ondataavailable=e=>parts.push(e.data);
+ rec.onstop=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob(parts,{type}));a.href=u;a.download='drumlight-clip.'+(type.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(u),9e3);rec=null;lock(false);$('saved').textContent='Saved.'};
+ pos=0;setPlay(true);lock(true);$('saved').textContent='Recording, keep this tab open.';rec.start()}}
+const lock=v=>['script','seek','play','save'].forEach(i=>$(i).disabled=v);
+let last=0;const tick=n=>{const dt=Math.min(.05,(n-last)/1000);last=n;
+ if(!still&&drag===null){if(Math.abs(vel)>.01){vel*=Math.exp(-dt*.35);ang+=vel*dt;drum()}}
+ if(playing){pos+=dt;if(pos>=total()){if(rec&&rec.state==='recording'){pos=total()-.01;setPlay(false);frame();rec.stop()}else pos=0}frame()}
+ requestAnimationFrame(tick)};
+if(still){pos=1.5;setPlay(false)}
+const ro=new ResizeObserver(drum);ro.observe(dc);days();note();
+document.fonts?.load('40px Caprasimo').then(note);requestAnimationFrame(tick);
+}
+</script>
+<script type="module">const h=self.claude?.hot,s=document.getElementById('script');s.addEventListener('input',()=>h?.snapshot(()=>({s:s.value})));h?.ready(d=>{if(d?.s){s.value=d.s;s.dispatchEvent(new Event('input'))}})</script>
+</body>
+</html>
