@@ -4,6 +4,7 @@ import { ExactEvmScheme } from "@x402/evm/exact/server";
 import { paymentMiddleware, x402ResourceServer } from "@x402/hono";
 import { Hono } from "hono";
 import { mustPay } from "./bots.js";
+import { note } from "./note.js";
 
 const app = new Hono();
 
@@ -20,6 +21,7 @@ app.use("*", (c, next) => {
   const fee = {
     accepts: [{ scheme: "exact", price, network, payTo }],
     description: "One page of the Second Screen website. Free for people; bots and AI agents pay this fee.",
+    customPaywallHtml: note(c.req.url, price),
     unpaidResponseBody: () => ({
       contentType: "application/json",
       body: { error: "Payment required", price, how: "Pay with x402 (https://www.x402.org), then ask again." },
